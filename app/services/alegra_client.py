@@ -1090,6 +1090,80 @@ class AlegraClient:
                 details={'status_code': response.status_code, 'response': detail})
         return response.json()
 
+    # ─── Facturas de recompra (facturas de proveedor, app/services/repurchase_bills.py) ───
+
+    BILLS_PAGE_SIZE = 30    # máximo que acepta /bills
+    BILLS_MAX_PAGES = 100   # tope de seguridad: 3.000 compras
+
+    def get_open_bills(self, start: str, end: str) -> List[Dict]:
+        """
+        Facturas de proveedor ABIERTAS (con saldo por pagar) con fecha entre
+        `start` y `end` (YYYY-MM-DD), con sus prendas en `purchases.items`.
+        Se pide `status=open` a Alegra, pero igual se filtra aquí (si Alegra
+        lo ignorara, el resultado sería el mismo). Se recorre de la más nueva
+        a la más vieja y se para al pasar `start`. Si una página falla, lanza
+        excepción (nunca devuelve una lista a medias).
+        """
+        bills: Dict[str, Dict] = {}
+        offset = 0
+        for _ in range(self.BILLS_MAX_PAGES):
+            page = self._get_json(f"{self.base_url}/bills", {
+                'start': offset, 'limit': self.BILLS_PAGE_SIZE, 'status': 'open',
+                'order_field': 'id', 'order_direction': 'DESC',
+            }, 'las facturas de proveedor')
+            if isinstance(page, dict):
+                page = page.get('data', [])
+            page = page if isinstance(page, list) else []
+            new = [b for b in page if str(b.get('id')) not in bills]
+            if not new:
+                break  # página vacía, o Alegra ignoró `start` y la repitió
+            for b in new:
+                bills[str(b.get('id'))] = b
+            ids = [int(b['id']) for b in page if str(b.get('id', '')).isdigit()]
+            if ids == sorted(ids, reverse=True) and all(str(b.get('date') or '') < start for b in page):
+                break  # ya se pasó la fecha inicial
+            if len(page) < self.BILLS_PAGE_SIZE:
+                break
+            offset += self.BILLS_PAGE_SIZE
+        return [b for b in bills.values()
+                if start <= str(b.get('date') or '')[:10] <= end
+                and str(b.get('status') or '').lower() == 'open']
+
+    def get_bill(self, bill_id: str) -> Dict:
+        """Una factura de proveedor del momento (`GET /bills/{id}`), con sus pagos."""
+        return self._get_json(f"{self.base_url}/bills/{bill_id}", None, 'la factura de proveedor')
+
+    def get_bank_accounts(self) -> List[Dict]:
+        """Cuentas de banco y caja de Alegra (`GET /bank-accounts`)."""
+        data = self._get_json(f"{self.base_url}/bank-accounts", None, 'las cuentas de banco')
+        if isinstance(data, dict) and isinstance(data.get('data'), list):
+            data = data['data']
+        return data if isinstance(data, list) else []
+
+    def create_payment(self, payload: Dict) -> Dict:
+        """
+        Crea un pago en Alegra (`POST /payments`). ESCRIBE en Alegra: lo usa
+        el pago de facturas de recompra (egreso, type 'out', con
+        bankAccount {id}, client {id} y bills [{id, amount}]), solo cuando el
+        admin lo pide. Sin reintentos automáticos (POST).
+        """
+        url = f"{self.base_url}/payments"
+        try:
+            response = self.session.post(url, json=payload, timeout=max(self.timeout, 60))
+        except requests.exceptions.RequestException as e:
+            raise AlegraConnectionError(f'No se pudo conectar con Alegra: {e}')
+        if response.status_code in (401, 403):
+            raise AlegraAuthError('Credenciales de Alegra inválidas o sin permiso para registrar pagos')
+        if response.status_code >= 400:
+            try:
+                detail = response.json()
+            except ValueError:
+                detail = response.text[:500]
+            raise AlegraConnectionError(
+                f'Alegra no aceptó el pago (HTTP {response.status_code})',
+                details={'status_code': response.status_code, 'response': detail})
+        return response.json()
+
     def invalidate_items_cache(self) -> None:
         """Olvida la lista de ítems en caché de esta cuenta (tras un ajuste de inventario)."""
         _items_cache.delete(f"{self.username}|active_items")

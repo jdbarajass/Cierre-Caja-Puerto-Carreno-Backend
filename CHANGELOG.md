@@ -2,6 +2,17 @@
 
 ---
 
+## [2026-11-22] - Recompras: contar y pagar en Alegra las facturas de proveedor
+
+Pedido del usuario: las facturas de la ropa comprada en Bogotá quedan en "Cuentas por pagar" de Alegra; se entraba a cada una a contar prendas y sumar el total (es lo que debe llegar a la tienda, que cuenta y confirma) y luego se pagaba a mano una por una. Ahora es un clic.
+- `app/services/repurchase_bills.py`, `app/routes/repurchase_bills.py`, modelo `RepurchaseBillBatch` (`app/models/repurchase_bill.py`, tabla nueva `repurchase_bill_batches`, por tienda), `tests/test_repurchase_bills.py`.
+- `GET /api/repurchase-bills/open?start&end` (por defecto del 1 del mes a hoy, como el reporte de Alegra): facturas de proveedor abiertas del periodo con prendas y total de cada una y la suma. Las de periodos anteriores no salen (las viejas de Carreño se tratan aparte).
+- `POST /api/repurchase-bills/pay`: un egreso por factura (`POST /payments`, `type: out`, `paymentMethod: cash`, `bankAccount {id}`, `client {id}`, `bills [{id, amount}]`, marca `[KOAJ-RB-<lote>]`), igual a como se pagaban a mano. Cuenta por tienda en `stores.bill_payment_account`: Carreño "EFECTIVO" (id 12, ej. factura 611 → egreso 1835), Primavera "Efectivo POS - Terminal Terminal 1" (no tiene cuenta EFECTIVO; así pagó sus compras 1-5 del 7-nov). Antes de pagar se relee cada factura: sin saldo → `ya_pagada` (no se paga otra vez); fuera del periodo o anulada → error; si Alegra no responde se relee para saber si quedó pagada. Avance guardado factura por factura; un pago a la vez por tienda (`pg_try_advisory_lock` → 409).
+- `GET /api/repurchase-bills/batches` (registro) y `PUT .../batches/<id>` (prendas que contó la tienda y nota → diferencia).
+- `AlegraClient`: `get_open_bills`, `get_bill`, `get_bank_accounts`, `create_payment` (escribe en Alegra, sin reintentos).
+- No mueve las cuentas de la plataforma ni el saldo de Jhonatan (el total de estas facturas está al precio de VENTA) ni Llegadas (las prendas no cambian). Ninguna otra parte lee los egresos de Alegra.
+- Verificado en Alegra (solo lectura, 22-nov): Carreño 617-620 del 16-nov = $15.565.400; Primavera 6-10 del 15-nov = $11.916.800.
+
 ## [2026-11-18] - Recompras: el efectivo no paga 4x1000
 
 - Caso: recompra de Jhonatan del 18-nov por $2.009.900 en efectivo dejó EFECTIVO en -$8.040 (el 4x1000 se cobraba sobre todo lo enviado, también el efectivo). En Gastos el efectivo ya estaba exento.

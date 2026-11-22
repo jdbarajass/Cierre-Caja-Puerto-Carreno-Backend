@@ -72,6 +72,7 @@ def create_app(config_class=Config):
     from app.models.incentive import IncentiveRule  # Incentivos por meta (Fase 4)
     from app.models.inventory_request import InventoryRequest  # Ajustes de inventario (docs/PLAN_AJUSTES_INVENTARIO.md)
     from app.models.loan import Loan, LoanPayment  # Préstamos de cada tienda (docs/PLAN_RADIOGRAFIA.md, Fase 0c)
+    from app.models.repurchase_bill import RepurchaseBillBatch  # Pago de facturas de recompra (2026-11-22)
 
     db.init_app(app)
 
@@ -264,6 +265,7 @@ def create_app(config_class=Config):
     from app.routes.loans import bp as loans_bp
     from app.routes.radiografia import bp as radiografia_bp
     from app.routes.closing_corrections import bp as closing_corrections_bp
+    from app.routes.repurchase_bills import bp as repurchase_bills_bp
 
     app.register_blueprint(cash_bp, url_prefix='/api')
     app.register_blueprint(health_bp)
@@ -297,6 +299,7 @@ def create_app(config_class=Config):
     app.register_blueprint(loans_bp)  # Préstamos de cada tienda (docs/PLAN_RADIOGRAFIA.md, Fase 0c)
     app.register_blueprint(radiografia_bp)  # Radiografía financiera (docs/PLAN_RADIOGRAFIA.md)
     app.register_blueprint(closing_corrections_bp)  # Corrección de cierres por el admin (2026-11-09)
+    app.register_blueprint(repurchase_bills_bp)  # Pago de facturas de recompra en Alegra (2026-11-22)
 
     # Configurar manejadores de errores
     setup_error_handlers(app)

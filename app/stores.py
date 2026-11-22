@@ -46,6 +46,9 @@ STORES = {
         'name': 'KOAJ Puerto Carreño',
         'short_name': 'Carreño',
         'env_suffix': 'CARRENO',
+        # Cuenta de Alegra desde la que se pagan las facturas de recompra
+        # (así se pagaban a mano: egreso en efectivo por factura).
+        'bill_payment_account': 'EFECTIVO',
     },
     'primavera': {
         'code': 'primavera',
@@ -53,6 +56,9 @@ STORES = {
         'short_name': 'Primavera',
         'env_suffix': 'PRIMAVERA',
         'closings_start': date(2026, 10, 29),
+        # Primavera no tiene cuenta "EFECTIVO": sus compras 1-5 (7-nov-2026)
+        # se pagaron desde esta.
+        'bill_payment_account': 'Efectivo POS - Terminal Terminal 1',
     },
 }
 
@@ -105,6 +111,11 @@ def get_alegra_credentials(code):
 def get_closings_start(code):
     """Primer día con cierre de caja en la plataforma, o None si no se configuró."""
     return STORES[code].get('closings_start')
+
+
+def get_bill_payment_account(code):
+    """Nombre de la cuenta de Alegra desde la que se pagan las facturas de recompra."""
+    return STORES[code].get('bill_payment_account', 'EFECTIVO')
 
 
 def get_base_objetivo(code):
