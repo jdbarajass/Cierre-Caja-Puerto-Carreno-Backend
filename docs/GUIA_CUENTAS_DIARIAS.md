@@ -178,7 +178,7 @@ Antes, la tarjeta ADDI + DATÁFONO sumaba todo lo vendido por datáfono y Addi e
 
 **Desde el día siguiente:**
 - El cierre de caja ya no suma a esa cuenta lo vendido por datáfono ni por Addi.
-- Cada venta entra **sola el día en que llega al banco, ya sin comisión**: datáfono el siguiente día hábil (lo del viernes llega el lunes, o el martes si el lunes es festivo), menos 3,8 %; Addi a los 30 días (o el siguiente día hábil), menos 7,735 %. En Cuentas → Mes sale en la columna **"Llegadas tarjetas"**.
+- Cada venta entra **sola el día en que llega al banco, ya sin comisión**: datáfono el siguiente día hábil (lo del viernes llega el lunes, o el martes si el lunes es festivo), menos 3,8 %; Addi a los 30 días (o el siguiente día hábil), menos 7,735 %. Entra al saldo a las **6:30 pm hora Colombia** del día que llega (el banco la recibe hacia las 6 pm); antes de esa hora sigue en "Por llegar". En Cuentas → Mes sale en la columna **"Llegadas tarjetas"**.
 - La tarjeta muestra el **saldo disponible** (lo que ya llegó), aparte **"Por llegar (no está en el saldo)"** con Datáfono y Addi (tócalos para ver el detalle) y el **total entre las dos**.
 - Si corriges a mano el saldo (por ejemplo después de ver el banco) con "Ajuste manual", lo que falta por llegar de Addi no cambia.
 - Si una venta se corrige con el lápiz ✎ (ej. era efectivo), lo que había entrado por ella se quita solo.

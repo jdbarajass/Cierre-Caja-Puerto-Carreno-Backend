@@ -204,3 +204,91 @@ def test_otra_tienda_no_se_activa(app, client, h, today):
     _start(client, h, 100)
     data = client.get('/api/accounts', headers={**h, 'X-Store': 'primavera'}).get_json()
     assert data['card_arrivals_since'] is None
+
+
+# ─────────────────────────────────────────────
+#  Lo que llega hoy entra a las 18:30 hora Colombia (2026-11-27)
+# ─────────────────────────────────────────────
+
+def test_corte_de_las_18_30():
+    from app.services.card_arrivals import arrival_cutoff
+    hoy = date(2026, 11, 27)
+    assert arrival_cutoff(hoy, datetime(2026, 11, 27, 0, 0)) == date(2026, 11, 26)
+    assert arrival_cutoff(hoy, datetime(2026, 11, 27, 18, 29, 59)) == date(2026, 11, 26)
+    assert arrival_cutoff(hoy, datetime(2026, 11, 27, 18, 30)) == hoy
+    assert arrival_cutoff(hoy, datetime(2026, 11, 27, 23, 59)) == hoy
+    # Otro día (mes pasado, cierre de mes): no depende de la hora
+    assert arrival_cutoff(date(2026, 10, 31), datetime(2026, 11, 1, 9, 0)) == date(2026, 10, 31)
+    # Día 1 antes de las 18:30: el corte cae en el mes anterior
+    assert arrival_cutoff(date(2026, 12, 1), datetime(2026, 12, 1, 9, 0)) == date(2026, 11, 30)
+
+
+@pytest.fixture
+def clock(monkeypatch, today):
+    """Fija fecha y hora de Colombia en las rutas y en card_arrivals."""
+    import app.routes.accounts as acc_routes
+    import app.routes.month_sheet as ms_routes
+    import app.services.card_arrivals as ca
+
+    def set_clock(dt):
+        for mod in (acc_routes, ms_routes, ca):
+            monkeypatch.setattr(mod, 'get_colombia_now', lambda dt=dt: dt)
+    return set_clock
+
+
+def _sheet_oct(client, h):
+    return client.get('/api/month-sheet?year=2026&month=10', headers=h).get_json()
+
+
+def _datafono_items(items):
+    return [i for i in items if i['medio'] in ('ahorro', 'credito')]
+
+
+def test_llegada_de_hoy_entra_a_las_18_30_sin_hueco_ni_doble(app, client, h, today, clock):
+    _load(app)
+    clock(datetime(2026, 10, 5, 12, 0))
+    _start(client, h, 1000000)          # el datáfono del 5-oct llega el 6-oct
+    datafono = round(net_amount('ahorro', 170000)) + round(net_amount('credito', 69900 + 36900 + 87150))
+
+    clock(datetime(2026, 10, 6, 18, 29))
+    assert _card(client, h)[0]['balance'] == 1000000          # todavía no está en el banco
+    sheet = _sheet_oct(client, h)
+    por_llegar = _datafono_items(sheet['transit']['items'])
+    assert sum(i['net'] for i in por_llegar) == datafono      # sigue en "Por llegar"
+    assert all(i['arrival_date'] == '2026-10-06' for i in por_llegar)
+    assert _datafono_items(sheet['arrived']['items']) == []
+    assert sheet['transit']['cutoff'] == '2026-10-06'
+    assert sheet['transit']['arrived_until'] == '2026-10-05'
+
+    clock(datetime(2026, 10, 6, 18, 30))
+    assert _card(client, h)[0]['balance'] == 1000000 + datafono
+    sheet = _sheet_oct(client, h)
+    assert _datafono_items(sheet['transit']['items']) == []   # ya salió de "Por llegar"
+    assert sum(i['net'] for i in _datafono_items(sheet['arrived']['items'])) == datafono
+    assert _card(client, h)[0]['balance'] == 1000000 + datafono  # no duplica
+
+    clock(datetime(2026, 10, 7, 8, 0))                         # al otro día temprano sigue igual
+    assert _card(client, h)[0]['balance'] == 1000000 + datafono
+
+
+def test_venta_de_hoy_sale_en_por_llegar_antes_de_las_18_30(app, client, h, today, clock):
+    _load(app)
+    clock(datetime(2026, 10, 5, 10, 0))                        # ventas del mismo 5-oct
+    _start(client, h, 0)
+    sheet = _sheet_oct(client, h)
+    assert sum(i['gross'] for i in _datafono_items(sheet['transit']['items'])) == DATAFONO_OCT5
+
+
+def test_llegada_sumada_temprano_antes_del_cambio_se_quita_hasta_las_18_30(app, client, h, today, clock):
+    _load(app)
+    clock(datetime(2026, 10, 5, 12, 0))
+    _start(client, h, 1000000)
+    datafono = round(net_amount('ahorro', 170000)) + round(net_amount('credito', 69900 + 36900 + 87150))
+    # Como antes del cambio: el 6-oct a las 00:00 ya se sumó lo del día
+    clock(datetime(2026, 10, 6, 23, 0))
+    assert _card(client, h)[0]['balance'] == 1000000 + datafono
+    clock(datetime(2026, 10, 6, 9, 0))
+    assert _card(client, h)[0]['balance'] == 1000000           # vuelve a "Por llegar"
+    assert sum(i['net'] for i in _datafono_items(_sheet_oct(client, h)['transit']['items'])) == datafono
+    clock(datetime(2026, 10, 6, 18, 30))
+    assert _card(client, h)[0]['balance'] == 1000000 + datafono

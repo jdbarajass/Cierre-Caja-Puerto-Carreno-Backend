@@ -2,6 +2,13 @@
 
 ---
 
+## [2026-11-27] - Datáfono y Addi entran al saldo a las 18:30 del día que llegan
+
+- Caso: el banco recibe el datáfono y Addi hacia las 6 pm del día de llegada, pero la plataforma los sumaba a ADDI + DATÁFONO desde las 00:00; en la mañana el saldo decía más que el banco.
+- `card_arrivals.arrival_cutoff` (`ARRIVAL_TIME` = 18:30 hora Colombia): para hoy, antes de las 18:30 el último día de llegada que cuenta es ayer; para cualquier otro día (meses pasados, cerrar mes) no depende de la hora. Mismo corte en los 4 sitios: el saldo (`credit_arrivals`), "Por llegar" (`month_sheet.transit`, nuevo parámetro `arrived_until`; las ventas de hoy siguen saliendo en Por llegar), "Llegó en <mes>" (`arrived` en `build_sheet`) y el flujo de caja de la Radiografía (`radiografia_cashflow._today`). La plata pasa de "Por llegar" al saldo a las 18:30, sin hueco ni doble.
+- Una llegada de hoy que ya se había sumado (antes del deploy) se quita hasta las 18:30 y vuelve a entrar sola. Días de llegada, festivos, comisiones y la regla de Addi no cambian. Las dos tiendas.
+- Pruebas: `tests/test_card_arrivals.py` (18:29 / 18:30, día 1 del mes, venta de hoy en Por llegar, llegada sumada temprano).
+
 ## [2026-11-22] - Recompras: contar y pagar en Alegra las facturas de proveedor
 
 Pedido del usuario: las facturas de la ropa comprada en Bogotá quedan en "Cuentas por pagar" de Alegra; se entraba a cada una a contar prendas y sumar el total (es lo que debe llegar a la tienda, que cuenta y confirma) y luego se pagaba a mano una por una. Ahora es un clic.

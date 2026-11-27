@@ -240,7 +240,7 @@ def _today(store: str, today: date, current_month: Dict[str, Any]) -> Dict[str, 
 
     accounts = Account.for_store(store).filter(Account.active.is_(True)).order_by(
         Account.sort_order.asc(), Account.id.asc()).all()
-    tr = transit(store, today)
+    tr = transit(store, today, card_arrivals.arrival_cutoff(today))   # lo de hoy entra a las 18:30
     card_active = card_arrivals.is_active(store)
     rows = []
     for a in accounts:

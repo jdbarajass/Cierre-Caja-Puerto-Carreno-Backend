@@ -22,13 +22,20 @@ Desde que el admin lo activa (por tienda, con el saldo real del banco):
 - Lo que falta por llegar (`month_sheet.transit`) se muestra aparte, no está
   en el saldo.
 
+Hora de llegada (pedido del usuario, 2026-11-27): el banco recibe el datáfono
+y Addi hacia las 6 pm del día de llegada, así que la plata de ese día entra al
+saldo desde las 18:30 hora Colombia (`ARRIVAL_TIME`, `arrival_cutoff`). Antes
+de esa hora sigue en "Por llegar". El saldo, "Por llegar", "Llegó en <mes>"
+(Cuentas → Mes) y el flujo de caja de la Radiografía usan el mismo corte, así
+la plata pasa de "Por llegar" al saldo a la misma hora, sin hueco ni doble.
+
 La fecha de arranque (`card_arrivals_since`) es el día en que se igualó la
 cuenta al banco: desde el día SIGUIENTE los pagos entran solos (lo que llegó
 ese día ya está en el saldo que escribió el usuario).
 """
 import logging
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Dict, Optional
 
 from app.models.account import Account, AccountMovement
@@ -36,6 +43,7 @@ from app.models.app_setting import AppSetting
 from app.models.user import db
 from app.services.payment_facts import TRANSIT_MEDIOS, arrival_date, net_amount
 from app.stores import store_setting_key
+from app.utils.timezone import get_colombia_now
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +59,20 @@ RECALC_DAYS = 40
 # Addi paga a los 30 días (más fines de semana/festivos): se miran ventas de
 # hasta 45 días antes de la primera llegada que se recalcula.
 SALES_LOOKBACK_DAYS = 45
+# Desde esta hora (Colombia) del día de llegada la plata ya está en el banco.
+ARRIVAL_TIME = time(18, 30)
+
+
+def arrival_cutoff(day: date, now: Optional[datetime] = None) -> date:
+    """
+    Último día de llegada que ya está en el banco al mirar `day`. Para hoy,
+    antes de las 18:30 hora Colombia, es ayer (lo de hoy entra a las 18:30);
+    para cualquier otro día (meses pasados, pruebas) es el mismo `day`.
+    """
+    now = now or get_colombia_now()
+    if day == now.date() and now.time() < ARRIVAL_TIME:
+        return day - timedelta(days=1)
+    return day
 
 
 def since(store: str) -> Optional[date]:
@@ -107,8 +129,9 @@ def expected_arrivals(store: str, first: date, today: date) -> Dict[tuple, Dict[
 def credit_arrivals(store: str, today: date) -> Dict[str, Any]:
     """
     Deja la cuenta con exactamente lo que ya llegó: crea, corrige o borra los
-    movimientos card_arrival de los últimos RECALC_DAYS. Se puede llamar
-    cuantas veces se quiera (no duplica). No hace commit.
+    movimientos card_arrival de los últimos RECALC_DAYS. Lo que llega hoy
+    entra desde las 18:30 (`arrival_cutoff`). Se puede llamar cuantas veces se
+    quiera (no duplica). No hace commit.
     """
     start = since(store)
     if start is None:
@@ -117,14 +140,17 @@ def credit_arrivals(store: str, today: date) -> Dict[str, Any]:
                .with_for_update().first())
     if account is None:
         return {'active': True, 'changed': 0}
+    cutoff = arrival_cutoff(today)
     first = max(start + timedelta(days=1), today - timedelta(days=RECALC_DAYS))
     if first > today:
         return {'active': True, 'changed': 0}
 
-    expected = expected_arrivals(store, first, today)
+    expected = expected_arrivals(store, first, cutoff) if first <= cutoff else {}
     existing = {}
     for mv in AccountMovement.query.filter_by(account_id=account.id, type=MOVEMENT_TYPE):
         day = parse_reference(mv.reference_id)
+        # Hasta hoy: una llegada de hoy sumada antes de las 18:30 (antes de
+        # este cambio) se quita y vuelve a entrar a las 18:30.
         if day and first <= day <= today:
             existing[mv.reference_id] = mv
 

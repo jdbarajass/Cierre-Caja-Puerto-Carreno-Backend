@@ -17,7 +17,7 @@ import calendar
 import json
 from collections import defaultdict
 from datetime import date, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.models.account import Account, AccountMovement
 from app.models.cash_closing import CashClosing
@@ -279,10 +279,16 @@ def _by_arrival(entries, keep) -> Dict[str, Any]:
     }
 
 
-def transit(store: str, cutoff: date) -> Dict[str, Any]:
-    """Ventas de datáfono/Addi hechas hasta `cutoff` que todavía no llegan a esa fecha."""
+def transit(store: str, cutoff: date, arrived_until: Optional[date] = None) -> Dict[str, Any]:
+    """
+    Ventas de datáfono/Addi hechas hasta `cutoff` que todavía no llegan.
+    `arrived_until`: último día de llegada que ya está en el banco (por
+    defecto `cutoff`; hoy antes de las 18:30 es ayer, ver card_arrivals).
+    """
+    until = cutoff if arrived_until is None else arrived_until
     entries = sale_entries(store, cutoff - timedelta(days=45), cutoff, TRANSIT_MEDIOS)
-    return {'cutoff': cutoff.isoformat(), **_by_arrival(entries, lambda arrives: arrives > cutoff)}
+    return {'cutoff': cutoff.isoformat(), 'arrived_until': until.isoformat(),
+            **_by_arrival(entries, lambda arrives: arrives > until)}
 
 
 def arrived(store: str, start: date, cutoff: date) -> Dict[str, Any]:
@@ -324,8 +330,11 @@ def build_sheet(store: str, year: int, month: int, today: date) -> Dict[str, Any
 
     sales = sales_by_day(store, start, end, today)
     statement = account_statement(store, start, end, period)
-    tr = transit(store, cutoff)
-    arr = arrived(store, start, cutoff)
+    # Lo que llega hoy entra a las 18:30 (card_arrivals.arrival_cutoff): el
+    # mismo corte para "Por llegar", "Llegó en <mes>" y el saldo.
+    arrived_until = card_arrivals.arrival_cutoff(cutoff)
+    tr = transit(store, cutoff, arrived_until)
+    arr = arrived(store, start, arrived_until)
     comm = commissions(store, start, end, period)
 
     # Cuenta ADDI + DATÁFONO: cuánto de su saldo todavía no llega y la
