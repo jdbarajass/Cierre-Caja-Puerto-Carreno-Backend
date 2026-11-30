@@ -2,6 +2,13 @@
 
 ---
 
+## [2026-11-30] - Ajustes de inventario: buscar la prenda por nombre (ítems sin código)
+
+- Caso: la BOLSA PAPEL (Carreño, id 2165) no tiene código al final del nombre y la búsqueda solo aceptaba números: no se podía pedir un conteo de bolsas.
+- `inventory_requests.search_items` (lo usa `GET /api/inventory-requests/lookup?code=`): código o nombre. Solo números = primero el código; si no hay, el id de Alegra de los ítems sin código propio (`lookup_code`, el "Código" de la ficha en la web de Alegra); si tampoco, o si trae letras, busca por palabras en el nombre sin tildes ni mayúsculas. Una sola = `item`; varias = `candidates` (máx. 20) + `total`. Nunca devuelve ítems padre de tallas (`variantParent`) ni sin bodega.
+- Los ítems sin código se guardan en la solicitud con su id como código; `find_item`, `build_lines` y el ajuste en Alegra no cambian (el ajuste siempre va por `item_id`). Las dos tiendas.
+- Pruebas: `test_buscar_por_nombre_y_items_sin_codigo` (conteo de la bolsa de punta a punta). 413/413.
+
 ## [2026-11-27] - Datáfono y Addi entran al saldo a las 18:30 del día que llegan
 
 - Caso: el banco recibe el datáfono y Addi hacia las 6 pm del día de llegada, pero la plataforma los sumaba a ADDI + DATÁFONO desde las 00:00; en la mañana el saldo decía más que el banco.

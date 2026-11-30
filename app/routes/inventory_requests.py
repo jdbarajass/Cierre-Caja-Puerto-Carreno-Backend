@@ -58,17 +58,25 @@ def _alegra_error(e, store, what):
 @token_required
 @role_required_any(ROLES)
 def lookup():
-    """La prenda de un código: nombre y existencia en Alegra (para que la vendedora verifique)."""
+    """
+    La prenda de un código o nombre (?code=): nombre y existencia en Alegra
+    (para que la vendedora verifique). Si el nombre trae varias, responde
+    `candidates` (y `total`) para elegir; si es una sola, `item`.
+    """
     if request.method == 'OPTIONS':
         return '', 204
     store = get_current_store()
     try:
-        found = svc.find_item(_alegra_items(get_alegra_client()), request.args.get('code'))
+        result = svc.search_items(_alegra_items(get_alegra_client()), request.args.get('code'))
     except svc.RequestError as e:
         return _error(str(e), 404)
     except Exception as e:
         return _alegra_error(e, store, 'buscar código')
-    return jsonify({'success': True, 'item': {**found, 'is_gift_card': svc.is_gift_card(found['name'])}}), 200
+    with_card = lambda it: {**it, 'is_gift_card': svc.is_gift_card(it['name'])}
+    if 'item' in result:
+        return jsonify({'success': True, 'item': with_card(result['item'])}), 200
+    return jsonify({'success': True, 'item': None, 'total': result['total'],
+                    'candidates': [with_card(c) for c in result['candidates']]}), 200
 
 
 @bp.route('/api/inventory-requests', methods=['GET', 'OPTIONS'])

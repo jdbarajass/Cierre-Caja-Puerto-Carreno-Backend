@@ -53,6 +53,9 @@ ITEMS = [
     item('2156', 'TARJETA REGALO 50000 / 155000012', 0, 50000),
     item('1163', 'BERMUDA 99900 / 1051429990034', 4, 97479.99, price=99900),
     item('1820', 'JEAN MUJER BOTA CAMPANA 119900 / 105224119908', 3, 118500.5, price=119900),
+    item('2165', 'BOLSA PAPEL', 213, 300),     # sin código: en la web de Alegra "Código 2165" = su id
+    {'id': '1640', 'name': 'CAMISETA NIÑA 39900', 'type': 'variantParent', 'status': 'active',
+     'price': [{'price': 39900, 'main': True}], 'inventory': {'unit': 'unit'}},   # padre de las tallas
 ]
 
 
@@ -119,8 +122,35 @@ def test_buscar_codigo_en_el_nombre_de_la_variante(app, client, fake):
     assert resp.status_code == 200
     it = resp.get_json()['item']
     assert (it['item_id'], it['name'], it['available'], it['is_gift_card']) == ('1643', 'CAMISETA NIÑA 39900 / 1054399004', 5, False)
-    assert client.get('/api/inventory-requests/lookup?code=999', headers=_headers(app, 2, 'sales')).status_code == 404
+    assert client.get('/api/inventory-requests/lookup?code=777', headers=_headers(app, 2, 'sales')).status_code == 404
     assert client.get('/api/inventory-requests/lookup?code=1510000015', headers=_headers(app, 2, 'sales')).get_json()['item']['is_gift_card']
+
+
+def test_buscar_por_nombre_y_items_sin_codigo(app, client, fake):
+    h = _headers(app, 2, 'sales')
+    lookup = lambda q: client.get('/api/inventory-requests/lookup', query_string={'code': q}, headers=h)
+    # Una sola: sin tildes ni mayúsculas; el ítem sin código usa su id de Alegra
+    bolsa = lookup('bolsa papel').get_json()['item']
+    assert (bolsa['item_id'], bolsa['code'], bolsa['available']) == ('2165', '2165', 213)
+    assert lookup('2165').get_json()['item']['name'] == 'BOLSA PAPEL'
+    assert lookup('jean bota').get_json()['item']['code'] == '105224119908'
+    # Varias: lista para elegir, sin el ítem padre de las tallas
+    data = lookup('camiseta nina').get_json()
+    assert data['item'] is None and data['total'] == 2
+    assert [c['code'] for c in data['candidates']] == ['1054399004', '1054399008']
+    assert lookup('1640').status_code == 404              # el padre no se ajusta
+    assert lookup('zapato').status_code == 404
+    # Solo números sin código igual: busca en el nombre (el precio)
+    assert lookup('59900').get_json()['item']['code'] == '105485992'
+    # Se pide y se aplica con el código que devolvió la búsqueda
+    resp = client.post('/api/inventory-requests', headers=h, json={
+        'kind': 'conteo', 'requested_by': 'Yesica', 'lines': [{'code': '2165', 'physical_qty': 200}]})
+    assert resp.status_code == 201, resp.get_json()
+    line = resp.get_json()['request']['lines'][0]
+    assert (line['code'], line['item_id'], line['type'], line['quantity']) == ('2165', '2165', 'out', 13)
+    req_id = resp.get_json()['request']['id']
+    assert client.post(f'/api/inventory-requests/{req_id}/approve', headers=_headers(app, 1, 'admin')).status_code == 200
+    assert fake.created[-1]['items'] == [{'id': '2165', 'type': 'out', 'quantity': 13, 'unitCost': 300}]
 
 
 def test_conteo_calcula_la_diferencia_y_no_toca_alegra(app, client, fake):

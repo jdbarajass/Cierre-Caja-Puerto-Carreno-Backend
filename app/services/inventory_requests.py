@@ -3,12 +3,16 @@ Solicitudes de ajuste de inventario (docs/PLAN_AJUSTES_INVENTARIO.md).
 
 - find_item: busca una prenda por el código que escriben las vendedoras. En
   Alegra el código va al final del nombre de la variante
-  ("CAMISETA NIÑA 39900 / 1054399004"); la referencia suele estar vacía.
+  ("CAMISETA NIÑA 39900 / 1054399004"); la referencia suele estar vacía. Los
+  ítems sin código (BOLSA PAPEL) usan su id de Alegra como código.
+- search_items: buscar por código o por nombre (pantalla); si hay varias,
+  devuelve la lista para elegir.
 - build_lines: arma los renglones de una solicitud con lo que dice Alegra.
 - apply_request: la crea en Alegra (solo admin), una sola vez.
 """
 import logging
 import re
+import unicodedata
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
@@ -17,6 +21,7 @@ logger = logging.getLogger(__name__)
 GIFT_CARD_KEYWORDS = ('TARJETA REGALO', 'BONO REGALO')
 MAX_LINES = 60
 MAX_QUANTITY = 999
+MAX_CANDIDATES = 20
 MARK = '[KOAJ-AJ-{id}]'
 STALE_AFTER = timedelta(minutes=5)
 NO_ANSWER = 'Alegra no respondió: puede que el ajuste sí se haya creado. Al aceptar de nuevo se revisa primero.'
@@ -45,6 +50,25 @@ def item_code(item: Dict[str, Any]) -> Optional[str]:
     return normalize_code(ref) or None
 
 
+def lookup_code(item: Dict[str, Any]) -> Optional[str]:
+    """
+    Código con el que se guarda la prenda en la solicitud: el suyo o, si no
+    tiene (ej. BOLSA PAPEL), el id de Alegra, que es el "Código" que muestra la
+    web de Alegra en la ficha del ítem (2026-11-30).
+    """
+    code = item_code(item)
+    if code:
+        return code
+    return str(item['id']) if item.get('id') is not None else None
+
+
+def _normalize_text(text) -> str:
+    """Mayúsculas, sin tildes ni espacios de más ("niña" -> "NINA")."""
+    plain = unicodedata.normalize('NFKD', str(text or ''))
+    plain = ''.join(ch for ch in plain if not unicodedata.combining(ch))
+    return ' '.join(plain.upper().split())
+
+
 def _warehouse(item: Dict[str, Any]) -> Dict[str, Any]:
     inv = item.get('inventory') or {}
     warehouses = inv.get('warehouses') or []
@@ -61,18 +85,32 @@ def item_summary(item: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(p, dict) and (p.get('main') or price is None):
             price = p.get('price')
     return {
-        'item_id': str(item.get('id')), 'code': item_code(item), 'name': item.get('name') or '',
+        'item_id': str(item.get('id')), 'code': lookup_code(item), 'name': item.get('name') or '',
         'available': int(round(float(qty or 0))), 'unit_cost': float(inv.get('unitCost') or 0),
         'price': float(price or 0), 'warehouse_id': str(wh['id']) if wh.get('id') is not None else None,
         'inventoriable': bool(inv),
     }
 
 
+def _adjustable(item: Dict[str, Any]) -> bool:
+    """Se le puede hacer ajuste: no es el ítem padre de unas tallas y tiene bodega."""
+    return item.get('type') != 'variantParent' and bool(_warehouse(item))
+
+
+def _code_matches(items: List[Dict[str, Any]], wanted: str) -> List[Dict[str, Any]]:
+    """Por su código; si ninguna lo tiene, por el id de las que no tienen código propio."""
+    matches = [it for it in items if item_code(it) == wanted]
+    if not matches:
+        matches = [it for it in items
+                   if not item_code(it) and str(it.get('id')) == wanted and _adjustable(it)]
+    return matches
+
+
 def find_item(items: List[Dict[str, Any]], code) -> Dict[str, Any]:
     wanted = normalize_code(code)
     if not wanted or not wanted.isdigit():
         raise RequestError('Escribe el código de la prenda (solo números).')
-    matches = [it for it in items if item_code(it) == wanted]
+    matches = _code_matches(items, wanted)
     if not matches:
         raise RequestError(f'No hay ninguna prenda activa con el código {wanted} en Alegra. Revisa el código.')
     if len(matches) > 1:
@@ -81,6 +119,36 @@ def find_item(items: List[Dict[str, Any]], code) -> Dict[str, Any]:
     if not summary['inventoriable']:
         raise RequestError(f'{summary["name"]} no lleva inventario en Alegra.')
     return summary
+
+
+def search_items(items: List[Dict[str, Any]], text) -> Dict[str, Any]:
+    """
+    Buscar por código o por nombre (2026-11-30, para ítems sin código como la
+    BOLSA PAPEL). Devuelve {'item': ...} si hay una sola, o {'candidates': [...],
+    'total': n} para que la vendedora elija. Solo números = primero el código.
+    El nombre se busca por palabras, sin tildes ni mayúsculas ("bolsa papel").
+    """
+    raw = ' '.join(str(text or '').split())
+    if not raw:
+        raise RequestError('Escribe el código o el nombre de la prenda.')
+    compact = normalize_code(raw)
+    if compact.isdigit() and _code_matches(items, compact):
+        return {'item': find_item(items, compact)}
+
+    words = _normalize_text(raw).split()
+    found = [it for it in items
+             if _adjustable(it) and all(w in _normalize_text(it.get('name')) for w in words)]
+    summaries = [s for s in (item_summary(it) for it in found) if s['inventoriable'] and s['code']]
+    if not summaries:
+        if found:
+            raise RequestError(f'{found[0].get("name")} no lleva inventario en Alegra.')
+        what = 'el código' if compact.isdigit() else 'el nombre'
+        raise RequestError(f'No hay ninguna prenda activa con {what} "{raw}" en Alegra. Revisa lo que escribiste.')
+    exact = [s for s in summaries if _normalize_text(s['name']) == ' '.join(words)]
+    if len(summaries) == 1 or len(exact) == 1:
+        return {'item': (exact or summaries)[0]}
+    summaries.sort(key=lambda s: s['name'])
+    return {'candidates': summaries[:MAX_CANDIDATES], 'total': len(summaries)}
 
 
 def is_gift_card(name: str) -> bool:

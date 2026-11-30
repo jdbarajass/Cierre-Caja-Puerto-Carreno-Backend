@@ -37,6 +37,16 @@ en caché 5 min) por el código después de " / " o por la referencia. Al
 aceptar se vuelve a leer cada ítem directo de Alegra (existencia y costo
 promedio del momento).
 
+**Por nombre e ítems sin código (2026-11-30).** Hay ítems sin código en el
+nombre, como la BOLSA PAPEL (id 2165 en Carreño). Para esos el código es su id
+de Alegra (el "Código" que muestra la web de Alegra en la ficha del ítem), y se
+guarda así en la solicitud. El campo de la pantalla acepta código o nombre
+(`search_items`): solo números = primero el código (y el id de los que no tienen
+código); si no hay, o si trae letras, se busca por palabras en el nombre, sin
+tildes ni mayúsculas ("bolsa papel", "camiseta nina 39900"). Una sola = queda
+elegida; varias = lista para tocar la que es (máx. 20). Nunca salen los ítems
+padre de las tallas (`variantParent`) ni los que no tienen bodega.
+
 ## Reglas
 
 - Conteo: la vendedora pone la cantidad física; el backend calcula la
