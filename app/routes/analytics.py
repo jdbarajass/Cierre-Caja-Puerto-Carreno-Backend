@@ -1,6 +1,7 @@
 """
 Endpoints de análisis avanzado de ventas
 """
+from app.utils.timezone import get_colombia_now
 from flask import Blueprint, request, jsonify
 from datetime import datetime
 import logging
@@ -44,7 +45,7 @@ def get_invoices_from_params():
         invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
     else:
         # Día actual por defecto
-        target_date = datetime.now().date()
+        target_date = get_colombia_now().date()
         date_range = target_date.strftime('%Y-%m-%d')
         invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
 

@@ -2,6 +2,7 @@
 Servicio de generación de PDFs para reportes de productos
 Genera PDFs con el mismo estilo del reporte original
 """
+from app.utils.timezone import get_colombia_now
 from datetime import datetime
 from io import BytesIO
 from typing import Dict, List, Any
@@ -59,7 +60,7 @@ class ProductReportPDFGenerator:
         # Título principal
         elementos.append(Paragraph('Reporte de Ventas - KOAJ Puerto Carreño', self.h1_style))
         elementos.append(Paragraph(
-            f'Generado el: {datetime.now().strftime("%d/%m/%Y %H:%M")}',
+            f'Generado el: {get_colombia_now().strftime("%d/%m/%Y %H:%M")}',
             self.normal_style
         ))
         if date_range:

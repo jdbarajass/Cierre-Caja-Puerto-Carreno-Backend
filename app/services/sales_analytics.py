@@ -3,6 +3,7 @@ Servicio de análisis avanzado de ventas
 Incluye análisis de horas pico, top clientes, top vendedoras,
 retención, tendencias y cross-selling
 """
+from app.utils.timezone import get_colombia_now
 from typing import Dict, List
 from datetime import datetime
 from collections import defaultdict
@@ -555,7 +556,7 @@ class SalesAnalytics:
                     pass
 
         if not max_date:
-            max_date = datetime.now()
+            max_date = get_colombia_now().replace(tzinfo=None)
 
         # Recopilar datos de clientes
         for invoice in self.invoices:

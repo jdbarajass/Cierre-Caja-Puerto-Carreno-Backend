@@ -2,6 +2,12 @@
 
 ---
 
+## [2026-12-02] - Segunda corrida del cron (5:30 am) y hora Colombia en todo el backend
+
+- Caso: el cierre del 1-dic de Primavera se envió después de que corrió el cron de las 9 pm (corrió a las 10:37 pm) y quedó "1 cierre sin sincronizar" hasta que el admin lo sincronizó a mano el 2-dic a las 11:22 am. No hubo daño: los movimientos de un cierre llevan la fecha del cierre (`month_sheet._effective_dates`, `monthly_summary`), no la del clic, y un cierre sincronizado no se vuelve a sumar.
+- `.github/workflows/daily-accounts-sync.yml`: segunda corrida `'30 10 * * *'` = 5:30 am Colombia que SOLO sincroniza cierres (facturas y alertas siguen solo en la de las 9 pm o manual). El aviso de fallo dice cuál corrida falló. Comentario con la conversión UTC → Colombia (UTC-5 todo el año) y la advertencia de que GitHub atrasa las corridas programadas (se ha visto la de las 9 pm correr entre 3 y 5 am).
+- Render corre en UTC (sin `TZ`): `datetime.now()` / `date.today()` daban la hora UTC, 5 h adelante (después de las 7 pm ya es "mañana"). Cambiados a `get_colombia_now()`: el día por defecto de los endpoints de Productos (`routes/products.py`, 8), `routes/analytics.py` y `routes/direct_api.py`; "no puede ser futura" de `DateRangeRequest` (`models/requests.py`) y `validate_date_params`; `sales_analytics` (sin facturas); el respaldo de `month_sheet._effective_dates`; y la hora "Generado el" de los PDF/Excel (Radiografía, productos, respaldo de facturas, reconstrucción 2025, `product_analytics`). El cierre de caja, las alertas y la carga de facturas ya usaban la hora Colombia.
+
 ## [2026-11-30] - Ajustes de inventario: buscar la prenda por nombre (ítems sin código)
 
 - Caso: la BOLSA PAPEL (Carreño, id 2165) no tiene código al final del nombre y la búsqueda solo aceptaba números: no se podía pedir un conteo de bolsas.

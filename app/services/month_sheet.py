@@ -13,6 +13,7 @@ Junta en una sola respuesta lo que el usuario veía "todo de una" en el Excel:
 - Correcciones a mano del medio de un día (SaleMethodCorrection): cuentan en
   todo lo anterior y en Cuentas → Año (ver `sale_entries`).
 """
+from app.utils.timezone import get_colombia_now
 import calendar
 import json
 from collections import defaultdict
@@ -187,7 +188,7 @@ def _effective_dates(movements: List[AccountMovement]) -> Dict[int, date]:
             d = expenses.get(int(ref.rsplit('-', 1)[1]))
         if d is None:
             created = m.created_at
-            d = (created - timedelta(hours=5)).date() if created else date.today()  # UTC -> Colombia
+            d = (created - timedelta(hours=5)).date() if created else get_colombia_now().date()  # UTC -> Colombia
         result[m.id] = d
     return result
 

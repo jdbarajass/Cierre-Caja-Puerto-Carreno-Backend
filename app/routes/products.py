@@ -1,6 +1,7 @@
 """
 Rutas de API para análisis de productos
 """
+from app.utils.timezone import get_colombia_now
 from flask import Blueprint, request, jsonify, send_file
 from datetime import datetime, timedelta
 import logging
@@ -63,7 +64,7 @@ def get_products_analysis():
             invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
         else:
             # Día actual por defecto
-            target_date = datetime.now().date()
+            target_date = get_colombia_now().date()
             date_range = target_date.strftime('%Y-%m-%d')
             invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
 
@@ -162,7 +163,7 @@ def download_products_analysis_pdf():
             # Pasar strings directamente, no objetos date
             invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
         else:
-            target_date = datetime.now().date()
+            target_date = get_colombia_now().date()
             date_range = target_date.strftime('%Y-%m-%d')
             filename_date = date_range
             invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
@@ -262,7 +263,7 @@ def get_top_sellers():
             # Pasar strings directamente, no objetos date
             invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
         else:
-            target_date = datetime.now().date()
+            target_date = get_colombia_now().date()
             date_range = target_date.strftime('%Y-%m-%d')
             invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
 
@@ -341,7 +342,7 @@ def get_categories_analysis():
             # Pasar strings directamente, no objetos date
             invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
         else:
-            target_date = datetime.now().date()
+            target_date = get_colombia_now().date()
             date_range = target_date.strftime('%Y-%m-%d')
             invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
 
@@ -415,7 +416,7 @@ def get_products_summary():
             # Pasar strings directamente, no objetos date
             invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
         else:
-            target_date = datetime.now().date()
+            target_date = get_colombia_now().date()
             date_range = target_date.strftime('%Y-%m-%d')
             invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
 
@@ -491,7 +492,7 @@ def get_size_analysis():
             date_range = f"{start_date_param} al {end_date_param}"
             invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
         else:
-            target_date = datetime.now().date()
+            target_date = get_colombia_now().date()
             date_range = target_date.strftime('%Y-%m-%d')
             invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
 
@@ -567,7 +568,7 @@ def get_category_size_analysis():
             date_range = f"{start_date_param} al {end_date_param}"
             invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
         else:
-            target_date = datetime.now().date()
+            target_date = get_colombia_now().date()
             date_range = target_date.strftime('%Y-%m-%d')
             invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
 
@@ -642,7 +643,7 @@ def get_department_size_analysis():
             date_range = f"{start_date_param} al {end_date_param}"
             invoices = revive_for_current_store(get_alegra_client().get_all_invoices_in_range(start_date_param, end_date_param))
         else:
-            target_date = datetime.now().date()
+            target_date = get_colombia_now().date()
             date_range = target_date.strftime('%Y-%m-%d')
             invoices = revive_for_current_store(get_alegra_client().get_invoices_by_date(target_date))
 

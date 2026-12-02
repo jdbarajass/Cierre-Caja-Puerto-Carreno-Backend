@@ -16,6 +16,7 @@ una fecha justo antes de esa anulación. Desde ese momento:
 
 Sin congelar no cambia nada (todas las funciones devuelven vacío / None).
 """
+from app.utils.timezone import get_colombia_now
 import json
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -267,7 +268,7 @@ def backup_excel(store: str, store_name: str, start: date, end: date) -> bytes:
     info.append([f'{store_name} - Respaldo de la copia de facturas'])
     info['A1'].font = Font(bold=True, size=13)
     info.append(['Rango', f'{start.isoformat()} a {end.isoformat()}'])
-    info.append(['Generado', datetime.now().strftime('%Y-%m-%d %H:%M')])
+    info.append(['Generado', get_colombia_now().strftime('%Y-%m-%d %H:%M')])
     until = frozen_until(store)
     info.append(['Copia congelada hasta', until.isoformat() if until else 'No congelada'])
     info.append(['Nota', 'Copia de la plataforma (no de Alegra). "Anulada" = como estaba en la copia.'])

@@ -11,6 +11,7 @@ largas en su propia hoja) o en PDF (reportlab, horizontal).
 Formatos de celda: 'text', 'money', 'pct', 'num', 'date'. None → "—". Un
 texto en una columna de números (ej. "sin gastos") se deja como texto.
 """
+from app.utils.timezone import get_colombia_now
 from datetime import datetime
 from io import BytesIO
 from typing import Any, Dict, List, Optional
@@ -426,7 +427,7 @@ def to_xlsx(report: Dict[str, Any]) -> bytes:
 
     ws.cell(row=1, column=1, value=report['title']).font = Font(bold=True, size=14)
     ws.cell(row=2, column=1, value=report['subtitle'])
-    ws.cell(row=3, column=1, value=f'Generado el {datetime.now().strftime("%d/%m/%Y %H:%M")} · mismas cifras de la pantalla')
+    ws.cell(row=3, column=1, value=f'Generado el {get_colombia_now().strftime("%d/%m/%Y %H:%M")} · mismas cifras de la pantalla')
     row = 5
     for sec in report['sections']:
         if sec['own_sheet'] and sec['rows']:
@@ -468,7 +469,7 @@ def to_pdf(report: Dict[str, Any]) -> bytes:
                             topMargin=1.2 * cm, bottomMargin=1.2 * cm, title=report['title'])
     width = landscape(letter)[0] - 2.4 * cm
     story = [Paragraph(report['title'], styles['Title']), Paragraph(report['subtitle'], styles['Normal']),
-             Paragraph(f'Generado el {datetime.now().strftime("%d/%m/%Y %H:%M")} · mismas cifras de la pantalla', small),
+             Paragraph(f'Generado el {get_colombia_now().strftime("%d/%m/%Y %H:%M")} · mismas cifras de la pantalla', small),
              Spacer(1, 8)]
 
     def esc(s: str) -> str:

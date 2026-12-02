@@ -1,6 +1,7 @@
 """
 Decoradores de validación para endpoints
 """
+from app.utils.timezone import get_colombia_now
 from functools import wraps
 from flask import request, jsonify
 from datetime import datetime, date
@@ -50,7 +51,7 @@ def validate_date_params(date_params=None, required=False):
                     parsed_date = datetime.strptime(value, '%Y-%m-%d').date()
 
                     # Validar que la fecha no sea futura
-                    if parsed_date > date.today():
+                    if parsed_date > get_colombia_now().date():
                         errors.append(
                             f"El parámetro '{param}' no puede ser una fecha futura"
                         )

@@ -6,6 +6,8 @@ API Flask del sistema de cierre de caja KOAJ (Render, Postgres). Ver `README.md`
 - Render **no** despliega solo: después de cada push hay que hacer **Manual Deploy**. Las tablas nuevas las crea `db.create_all()` al arrancar; las migraciones de columnas viven en `app/__init__.py`.
 - El repo es **público**: nunca escribir contraseñas, tokens ni cadenas de conexión en código ni documentación (variables de entorno, ver `.env.example`; los scripts las piden por consola).
 - `tests/` solo tiene tests automáticos sin red. Los scripts que llaman a un servidor real van en `scripts/manual/` (no se llaman `test_*.py`). El `.gitignore` ignora `test_*.py`: los tests nuevos se agregan con `git add -f`.
+- **Hora Colombia**: Render corre en UTC. Para "hoy" o "ahora" usar siempre `get_colombia_now()` (`app/utils/timezone.py`), nunca `datetime.now()`, `date.today()` ni `utcnow().date()` (después de las 7 pm ya serían "mañana"). `created_at` se guarda en UTC sin zona.
+- **Cron** (`.github/workflows/daily-accounts-sync.yml`, GitHub lo programa en UTC = Colombia + 5 h): 9 pm Colombia (`0 2`) completo y 5:30 am (`30 10`) solo cierres. GitHub puede atrasar horas una corrida: lo que dependa del día debe calcularlo el backend con la hora Colombia del momento.
 - Correr tests: `venv/Scripts/python.exe -m pytest -q`. En el PC de la entidad (WMI de Windows colgado) Python se cuelga al importar SQLAlchemy: ver TROUBLESHOOTING.md ("Python / pytest se cuelgan al arrancar").
 
 ## Multi-tienda

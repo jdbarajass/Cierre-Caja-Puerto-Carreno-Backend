@@ -17,6 +17,7 @@ Reconstrucción de 2025 tras la anulación masiva de facturas POS
 - Informe de inventario: por prenda, unidades que devolvió la anulación
   masiva y existencia antes de ella (= existencia de hoy − devueltas).
 """
+from app.utils.timezone import get_colombia_now
 import io
 import logging
 from collections import defaultdict
@@ -247,7 +248,7 @@ def inventory_excel(report: Dict[str, Any], store_name: str) -> bytes:
     ws.title = 'Ajuste propuesto'
     ws.append([f'{store_name} - Inventario antes de la anulación masiva de facturas POS 2025'])
     ws['A1'].font = Font(bold=True, size=13)
-    ws.append([f'Generado: {datetime.now().strftime("%Y-%m-%d %H:%M")}. Existencia antes = existencia hoy en Alegra − unidades que devolvió la anulación masiva.'])
+    ws.append([f'Generado: {get_colombia_now().strftime("%Y-%m-%d %H:%M")}. Existencia antes = existencia hoy en Alegra − unidades que devolvió la anulación masiva.'])
     ws.append(['Valor del inventario hoy (Alegra, a costo)', round(report['value_now'])])
     ws.append(['Valor a retirar (ajuste de salida)', round(report['value_to_remove'])])
     ws.append(['Valor del inventario antes de la anulación (estimado)', round(report['value_before'])])

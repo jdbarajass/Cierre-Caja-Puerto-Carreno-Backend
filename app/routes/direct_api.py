@@ -55,7 +55,7 @@ def get_inventory_value_report():
         # Obtener parámetros
         to_date = request.args.get('toDate')
         if not to_date:
-            to_date = datetime.now().strftime('%Y-%m-%d')
+            to_date = get_colombia_now().strftime('%Y-%m-%d')
         
         max_items = int(request.args.get('limit', 3000))
         page_size = int(request.args.get('pageSize', 200))

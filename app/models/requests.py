@@ -279,10 +279,9 @@ class DateRangeRequest(BaseModel):
     @classmethod
     def validate_date_range(cls, v):
         """Valida que las fechas estén en un rango razonable"""
-        from datetime import date
         if v.year < 2020:
             raise ValueError('La fecha debe ser posterior a 2020')
-        if v > date.today():
+        if v > get_colombia_now().date():
             raise ValueError('La fecha no puede ser futura')
         return v
 

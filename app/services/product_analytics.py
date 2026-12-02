@@ -2,6 +2,7 @@
 Servicio de análisis de productos
 Procesa datos de facturas de Alegra para generar análisis de productos vendidos
 """
+from app.utils.timezone import get_colombia_now
 from typing import Dict, List, Any, Tuple
 from datetime import datetime
 import logging
@@ -319,7 +320,7 @@ class ProductAnalytics:
             'ventas_por_departamento_talla': sales_by_department_size,
             'analisis_unificado': unified_analysis,
             'metadata': {
-                'fecha_generacion': datetime.now().isoformat(),
+                'fecha_generacion': get_colombia_now().isoformat(),
                 'numero_facturas_procesadas': len(self.invoices),
                 'numero_items_procesados': len(self.products_data)
             }
