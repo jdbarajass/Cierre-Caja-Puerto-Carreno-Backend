@@ -2,6 +2,16 @@
 
 ---
 
+## [2026-12-03] (2) - Corrida completa una sola vez por día, la haga quien la haga
+
+- Pedido del usuario: cualquiera de las tres (cron de las 10 pm, cron de las 5 am o alguien que entra) hace la corrida completa que antes solo hacía el cron de la noche (cierres + copia de facturas con pagos por medio, llegadas de datáfono/Addi, compras e inventario + alertas del día) si todavía no se hizo, sin duplicar nada.
+- `app/services/nightly_run.py`: `due_day` (hoy desde las 8 pm, si no ayer; antes vivía en `routes/daily_alerts.py`) y marcas por tienda en `app_settings`: `nightly_facts_day` (la deja cualquier carga de facturas que traiga ese día bien, también el botón) y `nightly_alerts_day` (solo si la copia de ese día ya está: si la copia falló, las alertas se recalculan cuando quede).
+- `POST /api/analytics/invoice-facts/sync` y `/alerts/generate` aceptan `only_if_pending`: si el día ya está hecho responden 200 `skipped`. Con `only_if_pending` y otra carga en curso, 200 `skipped` (no 409). Refactor: `run_facts_sync` (devuelve cuerpo y código, sin candado) y `generate_for_day` para llamarlos fuera de una petición.
+- Workflow: las dos corridas hacen los tres pasos; las programadas mandan `only_if_pending: true`, la manual (`workflow_dispatch`) corre completa siempre.
+- Último recurso al entrar (`closing_auto_sync.start_pending_full_runs`): desde las 6 am, si la corrida completa de AYER de una tienda con Alegra está pendiente, la arranca en un hilo aparte (nadie espera), con el mismo candado de la carga de facturas (`store_sync_lock`) y una petición simulada de esa tienda. Una a la vez por tienda y proceso; si falla, reintenta a los 30 min. Solo ayer: la de hoy le toca al cron de las 10 pm. `AUTO_SYNC_BACKGROUND = False` en pruebas (corre en la misma petición).
+- Nada se duplicaba de todas formas (la copia reemplaza el día, las llegadas dejan la cuenta con lo que llegó, las alertas se recalculan, cada cierre se pasa una vez); la marca evita repetir trabajo pesado.
+- `tests/test_nightly_run.py` (11 pruebas). 433/433 pruebas (PC de la entidad, sin parche).
+
 ## [2026-12-03] - Cron a las 10 pm y 5 am + último recurso al entrar a la plataforma
 
 - Caso: el 3-dic a las 9 am las dos tiendas seguían con "1 cierre sin sincronizar" (el del 2-dic). No era la zona horaria (la conversión UTC → Colombia estaba bien): GitHub corre los cron programados cuando puede. Historial real del workflow (API pública de GitHub): en nov la corrida de las 9 pm (02:00 UTC) llegaba entre las 2 y las 6 am; el 1-dic corrió a la 1:25 pm y el 2-dic a las 6:40 pm (antes de que se enviaran los cierres del día), una sola vez al día; la de las 5:30 am nunca alcanzó a correr. Ninguna corrida falló (no hubo aviso rojo): simplemente no corrieron a tiempo. Corrección al registro del 2-dic: la sincronización de Carreño del 1-dic a las 10:37 pm no la hizo el cron (no hubo corrida a esa hora).

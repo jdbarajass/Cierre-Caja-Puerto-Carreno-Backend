@@ -97,6 +97,10 @@ class Config:
     # Último recurso si el cron no corrió: al entrar cualquiera, pasar a
     # Cuentas los cierres exitosos de días anteriores (app/services/closing_auto_sync.py).
     AUTO_SYNC_CLOSINGS = True
+    # La corrida completa de último recurso (copia de facturas + alertas) va
+    # en segundo plano para que quien entra no espere (False = en la misma
+    # petición, solo para pruebas).
+    AUTO_SYNC_BACKGROUND = True
 
     @classmethod
     def validate(cls):
@@ -173,6 +177,7 @@ class TestingConfig(Config):
     # Las pruebas crean cierres de días pasados y esperan que sigan pendientes
     # hasta llamar sync-daily; tests/test_closing_auto_sync.py lo prende.
     AUTO_SYNC_CLOSINGS = False
+    AUTO_SYNC_BACKGROUND = False
 
 
 # Mapeo de configuraciones

@@ -9,11 +9,15 @@ name: Daily Accounts Sync
 # GitHub Actions programa los cron SIEMPRE en UTC. Colombia (America/Bogota) es
 # UTC-5 todo el año (sin horario de verano), así que la hora Colombia = UTC - 5
 # (horas pedidas por el usuario el 2026-12-03):
-#   - '0 3 * * *'  = 10:00 pm Colombia: corrida completa (cierres, facturas y
-#                    alertas del día).
-#   - '0 10 * * *' = 5:00 am Colombia: SOLO sincroniza los cierres. Recoge el
-#                    cierre que se envió después de la de las 10 pm. No
-#                    duplica nada: un cierre ya sincronizado no se vuelve a sumar.
+#   - '0 3 * * *'  = 10:00 pm Colombia.
+#   - '0 10 * * *' = 5:00 am Colombia.
+# Las dos hacen la corrida completa (cierres, copia de facturas y alertas) SI
+# todavía no se hizo para el día que le toca (pedido del usuario 2026-12-03,
+# app/services/nightly_run.py): la de las 10 pm hace hoy; la de las 5 am, si
+# la de las 10 pm no alcanzó, hace ayer y si no, solo recoge los cierres que
+# llegaron después. Nada se duplica: un cierre sincronizado no se vuelve a
+# sumar y la copia/alertas ya hechas responden 'skipped'. Corrida manual
+# (workflow_dispatch) = completa siempre.
 # Ojo: GitHub NO garantiza la hora. En nov-2026 la corrida de las 9 pm (02:00
 # UTC) llegaba entre las 2 y las 6 am; en dic llegó a correr a la 1:25 pm y a
 # las 6:40 pm del día siguiente, una sola vez al día (la de las 5:30 am nunca
@@ -21,7 +25,8 @@ name: Daily Accounts Sync
 # momento en que corre (alertas: antes de la hora de cierre usa el día
 # anterior) y (2) último recurso en el backend: al entrar cualquiera a la
 # plataforma desde las 6 am, pasa a Cuentas los cierres exitosos de días
-# anteriores que sigan pendientes (app/services/closing_auto_sync.py).
+# anteriores que sigan pendientes y, si falta, la corrida completa de ayer
+# en segundo plano (app/services/closing_auto_sync.py).
 # Requiere el secret DAILY_SYNC_TOKEN (Settings > Secrets and variables > Actions),
 # con el mismo valor que la variable de entorno DAILY_SYNC_TOKEN en Render.
 #
@@ -33,7 +38,7 @@ name: Daily Accounts Sync
 on:
   schedule:
     - cron: '0 3 * * *'     # 10:00 pm Colombia
-    - cron: '0 10 * * *'    # 5:00 am Colombia (solo cierres)
+    - cron: '0 10 * * *'    # 5:00 am Colombia
   workflow_dispatch: {}
 
 jobs:
@@ -83,31 +88,33 @@ jobs:
       # como fallido (no dispara la alerta de Cuentas de arriba) y se recupera
       # sola la noche siguiente. Primavera responde 503 hasta tener Alegra.
       - name: Cargar resumen de facturas (${{ matrix.store }})
-        if: ${{ always() && github.event.schedule != '0 10 * * *' }}
+        if: ${{ always() }}
         continue-on-error: true
         env:
           SYNC_TOKEN: ${{ secrets.DAILY_SYNC_TOKEN }}
+          ONLY_IF_PENDING: ${{ github.event_name == 'schedule' }}
         run: |
           curl --fail --show-error --max-time 200 \
             -X POST "https://cierre-caja-api.onrender.com/api/analytics/invoice-facts/sync" \
             -H "X-Sync-Token: ${SYNC_TOKEN}" \
             -H "X-Store: ${{ matrix.store }}" \
             -H "Content-Type: application/json" \
-            -d '{"recent_days": 3, "max_days": 31}'
+            -d "{\"recent_days\": 3, \"max_days\": 31, \"only_if_pending\": ${ONLY_IF_PENDING}}"
 
       # Alertas diarias del Dashboard (Fase D4): día flojo, más vendidos
       # agotados, meta atrasada y descuentos altos del día (a las 10 pm la
       # tienda ya cerró). Va después de cargar las facturas porque las usa.
       # continue-on-error: si falla no dispara la alerta de Cuentas.
       - name: Calcular alertas del día (${{ matrix.store }})
-        if: ${{ always() && github.event.schedule != '0 10 * * *' }}
+        if: ${{ always() }}
         continue-on-error: true
         env:
           SYNC_TOKEN: ${{ secrets.DAILY_SYNC_TOKEN }}
+          ONLY_IF_PENDING: ${{ github.event_name == 'schedule' }}
         run: |
           curl --fail --show-error --max-time 200 \
             -X POST "https://cierre-caja-api.onrender.com/api/analytics/alerts/generate" \
             -H "X-Sync-Token: ${SYNC_TOKEN}" \
             -H "X-Store: ${{ matrix.store }}" \
             -H "Content-Type: application/json" \
-            -d '{}'
+            -d "{\"only_if_pending\": ${ONLY_IF_PENDING}}"

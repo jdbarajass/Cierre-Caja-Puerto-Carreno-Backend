@@ -53,6 +53,9 @@ def now(monkeypatch):
     """Hora Colombia que ve el último recurso (se cambia dentro del test)."""
     state = {'value': datetime(2026, 12, 3, 9, 0)}
     monkeypatch.setattr(closing_auto_sync, 'get_colombia_now', lambda: state['value'])
+    # Aquí solo se prueban los cierres; la corrida completa (copia de
+    # facturas + alertas) se prueba en tests/test_nightly_run.py.
+    monkeypatch.setattr(closing_auto_sync, 'start_pending_full_runs', lambda now=None: [])
     closing_auto_sync.reset_throttle()
     yield state
     closing_auto_sync.reset_throttle()

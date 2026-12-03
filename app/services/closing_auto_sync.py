@@ -28,11 +28,15 @@ Reglas:
   - Revisa como mucho una vez cada CHECK_EVERY_SECONDS por proceso: el
     costo para la petición es una consulta pequeña.
   - Nunca tumba la petición de quien entró: si falla, solo se loguea.
+
+Además (2026-12-03, segundo pedido): si la corrida completa de ayer (copia
+de facturas + alertas, app/services/nightly_run.py) no la hizo ningún cron,
+la arranca en segundo plano (ver start_pending_full_runs más abajo).
 """
 import logging
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
 from flask import current_app, g, has_request_context
@@ -99,13 +103,101 @@ def maybe_catch_up() -> List[Dict]:
         if _last_check is not None and now - _last_check < CHECK_EVERY_SECONDS:
             return []
         _last_check = now
+    synced = []
     try:
-        return catch_up()
+        synced = catch_up()
     except Exception as e:
         db.session.rollback()
         logger.error(f"Sincronización de último recurso falló (se reintenta en la próxima revisión): {e}",
                      exc_info=True)
+    try:
+        start_pending_full_runs()
+    except Exception as e:  # noqa: BLE001 - nunca tumbar la petición
+        db.session.rollback()
+        logger.error(f"Corrida completa de último recurso no arrancó: {e}", exc_info=True)
+    return synced
+
+
+# ─────────────────────────────────────────────
+#  Corrida completa de último recurso (copia de facturas + alertas)
+# ─────────────────────────────────────────────
+# Si ni el cron de las 10 pm ni el de las 5 am hicieron la corrida completa
+# de AYER (app/services/nightly_run.py), la hace quien entre desde las 6 am,
+# en segundo plano (tarda hasta un par de minutos: nadie espera). Solo ayer:
+# la de hoy le toca al cron de las 10 pm. Si falla (ej. Alegra caído), se
+# vuelve a intentar a los FULL_RETRY_SECONDS, no en cada revisión.
+
+FULL_RETRY_SECONDS = 1800
+
+_full_lock = threading.Lock()
+_full_running: set = set()
+_full_last_attempt: Dict[str, float] = {}
+
+
+def start_pending_full_runs(now: Optional[datetime] = None) -> List[str]:
+    """Arranca la corrida completa de ayer en cada tienda que la tenga pendiente. Devuelve las tiendas."""
+    from app.services import nightly_run
+    from app.stores import STORES, get_alegra_credentials
+
+    now = now or get_colombia_now()
+    if now.hour < AUTO_SYNC_FROM_HOUR:
         return []
+    day = now.date() - timedelta(days=1)
+    background = current_app.config.get('AUTO_SYNC_BACKGROUND', True)
+    app = current_app._get_current_object()
+
+    started = []
+    for store in STORES:
+        user, password = get_alegra_credentials(store)
+        if not user or not password or not nightly_run.full_run_pending(store, day):
+            continue
+        with _full_lock:
+            last = _full_last_attempt.get(store)
+            if store in _full_running or (last is not None and time.monotonic() - last < FULL_RETRY_SECONDS):
+                continue
+            _full_running.add(store)
+            _full_last_attempt[store] = time.monotonic()
+        started.append(store)
+        logger.warning(f"Corrida completa de último recurso: {store} no tenía la del {day} "
+                       f"(no la hizo el cron); se hace al entrar alguien a la plataforma.")
+        if background:
+            threading.Thread(target=_full_run_job, args=(app, store, day),
+                             name=f'full-run-{store}', daemon=True).start()
+        else:
+            _full_run_job(app, store, day)
+    return started
+
+
+def _full_run_job(app, store: str, day) -> None:
+    """Copia de facturas + alertas de `day` para la tienda, como el cron (mismo candado de la carga)."""
+    from app.routes.daily_alerts import generate_for_day
+    from app.routes.invoice_facts import MAX_DAYS_PER_CALL, run_facts_sync
+    from app.services import nightly_run
+    from app.services.invoice_facts import store_sync_lock
+    from app.stores import get_alegra_client
+
+    try:
+        # Petición simulada de esa tienda: el código de la carga toma la
+        # tienda de la petición en curso (get_current_store).
+        with app.test_request_context('/', headers={'X-Store': store}):
+            g.store_code = store
+            try:
+                with store_sync_lock(store) as acquired:
+                    if not acquired:
+                        logger.info(f'[{store}] Corrida completa de último recurso: otra carga en curso, no se repite.')
+                        return
+                    if nightly_run.is_pending(store, nightly_run.FACTS, day):
+                        body, _ = run_facts_sync(get_alegra_client(store), store, MAX_DAYS_PER_CALL, 3)
+                        logger.info(f"[{store}] Corrida completa de último recurso, facturas: success={body['success']} "
+                                    f"recientes={body['recent']['synced_days']} error={body['message']}")
+                    if nightly_run.is_pending(store, nightly_run.ALERTS, day):
+                        generate_for_day(store, day)
+            except Exception as e:  # noqa: BLE001
+                db.session.rollback()
+                logger.error(f'[{store}] Corrida completa de último recurso falló: {e}', exc_info=True)
+    finally:
+        with _full_lock:
+            _full_running.discard(store)
 
 
 def reset_throttle() -> None:
@@ -113,3 +205,6 @@ def reset_throttle() -> None:
     global _last_check
     with _lock:
         _last_check = None
+    with _full_lock:
+        _full_running.clear()
+        _full_last_attempt.clear()

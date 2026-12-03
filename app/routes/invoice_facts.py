@@ -9,8 +9,9 @@ Ver app/services/invoice_facts.py.
   `recent_days` días (para recoger anulaciones/ediciones) y luego carga la
   siguiente tanda de días faltantes (`max_days`, máx. 31): sin resumen de
   facturas o sin prendas (Estadísticas → Prendas). Admin o el cron
-  de las 9 pm (X-Sync-Token). Se detiene antes del límite de tiempo de
-  Render; si quedan días, se vuelve a llamar.
+  de las 10 pm / 5 am (X-Sync-Token; con `only_if_pending` solo si la del
+  día no se hizo, ver app/services/nightly_run.py). Se detiene antes del
+  límite de tiempo de Render; si quedan días, se vuelve a llamar.
 """
 import logging
 import time
@@ -23,6 +24,7 @@ from app.middlewares.auth import role_required, token_required
 from app.models.user import db
 from app.routes.accounts import sync_token_or_admin_required
 from app.services import invoice_facts as svc
+from app.services import nightly_run
 from app.stores import get_alegra_client, get_current_store
 from app.utils.timezone import get_colombia_now
 
@@ -115,6 +117,16 @@ def invoice_facts_sync():
         return jsonify({'success': False, 'message': str(e)}), 400
 
     store = get_current_store()
+    # Cron de las 10 pm / 5 am (app/services/nightly_run.py): solo si la
+    # carga del día que le toca todavía no se hizo (la pudo hacer la otra
+    # corrida o alguien al entrar a la plataforma).
+    only_if_pending = bool(data.get('only_if_pending'))
+    if only_if_pending:
+        day = nightly_run.due_day(get_colombia_now())
+        if not nightly_run.is_pending(store, nightly_run.FACTS, day):
+            return jsonify({'success': True, 'store': store, 'skipped': True,
+                            'message': f'La carga de facturas del {day.isoformat()} ya estaba hecha.'}), 200
+
     try:
         client = get_alegra_client()
     except ConfigurationError as e:
@@ -122,16 +134,28 @@ def invoice_facts_sync():
 
     with svc.store_sync_lock(store) as acquired:
         if not acquired:
+            if only_if_pending:
+                # La está haciendo otra corrida (ej. alguien que entró): no es un error.
+                return jsonify({'success': True, 'store': store, 'skipped': True,
+                                'message': 'Ya hay una carga de facturas en curso para esta tienda.'}), 200
             return jsonify({
                 'success': False, 'code': 'sync_in_progress',
                 'message': 'Ya hay una carga de facturas en curso para esta tienda. Espera a que termine.',
                 'status': svc.coverage_status(store, FACTS_START, get_colombia_now().date() - timedelta(days=1)),
             }), 409
-        return _run_sync(client, store, max_days, recent_days)
+        body, code = run_facts_sync(client, store, max_days, recent_days)
+        return jsonify(body), code
 
 
-def _run_sync(client, store, max_days, recent_days):
-    today = get_colombia_now().date()
+def run_facts_sync(client, store, max_days, recent_days):
+    """
+    Carga la copia de facturas (sin el candado: quien llama lo toma). Devuelve
+    (cuerpo, código HTTP). Si trajo bien el día que le toca a la corrida
+    completa, lo marca como hecho (app/services/nightly_run.py).
+    """
+    now = get_colombia_now()
+    due = nightly_run.due_day(now)
+    today = now.date()
     yesterday = today - timedelta(days=1)
     deadline = time.monotonic() + TIME_BUDGET_SECONDS
 
@@ -164,7 +188,14 @@ def _run_sync(client, store, max_days, recent_days):
     logger.info(f'[{store}] invoice-facts/sync: recientes={len(recent["synced_days"])} '
                 f'tanda={len(backfill["synced_days"])} faltan={status["missing_days"]} error={error}')
 
-    return jsonify({
+    if recent['error'] is None and due.isoformat() in recent['synced_days']:
+        try:
+            nightly_run.mark_done(store, nightly_run.FACTS, due)
+        except Exception as e:  # noqa: BLE001 - la copia ya quedó; solo se repetirá la carga
+            db.session.rollback()
+            logger.error(f'[{store}] No se pudo marcar la carga de facturas del {due}: {e}', exc_info=True)
+
+    return {
         'success': error is None,
         'store': store,
         'message': error,
@@ -174,7 +205,7 @@ def _run_sync(client, store, max_days, recent_days):
         'payments': payments,
         'inventory': inventory,
         'status': status,
-    }), 200 if error is None else 502
+    }, 200 if error is None else 502
 
 
 def _sync_payments(store):
