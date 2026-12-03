@@ -174,7 +174,7 @@ def correct(store: str, day: date, data: Dict[str, Any], user: Dict[str, Any], t
     exc = {k: _amount(data.get('excedentes') or {}, k) for k in EXCEDENTE_KEYS}
     alegra = alegra_day(store, day)
     if not alegra:
-        raise CorrectionError('Todavía no están cargadas las ventas de Alegra de ese día (se cargan con el cron de las 9 pm '
+        raise CorrectionError('Todavía no están cargadas las ventas de Alegra de ese día (se cargan con el cron de las 10 pm '
                               'o con "Traer ventas de Alegra" en Cuentas → Mes).')
     groups = _groups(alegra)
     alegra_total = sum(groups.values())

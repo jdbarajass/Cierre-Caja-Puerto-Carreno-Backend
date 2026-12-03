@@ -2,6 +2,14 @@
 
 ---
 
+## [2026-12-03] - Cron a las 10 pm y 5 am + último recurso al entrar a la plataforma
+
+- Caso: el 3-dic a las 9 am las dos tiendas seguían con "1 cierre sin sincronizar" (el del 2-dic). No era la zona horaria (la conversión UTC → Colombia estaba bien): GitHub corre los cron programados cuando puede. Historial real del workflow (API pública de GitHub): en nov la corrida de las 9 pm (02:00 UTC) llegaba entre las 2 y las 6 am; el 1-dic corrió a la 1:25 pm y el 2-dic a las 6:40 pm (antes de que se enviaran los cierres del día), una sola vez al día; la de las 5:30 am nunca alcanzó a correr. Ninguna corrida falló (no hubo aviso rojo): simplemente no corrieron a tiempo. Corrección al registro del 2-dic: la sincronización de Carreño del 1-dic a las 10:37 pm no la hizo el cron (no hubo corrida a esa hora).
+- `.github/workflows/daily-accounts-sync.yml` (horas pedidas por el usuario): `'0 3 * * *'` = 10 pm Colombia (completa) y `'0 10 * * *'` = 5 am Colombia (solo cierres). El aviso de fallo dice "10pm", "5am" o "manual".
+- Último recurso (`app/services/closing_auto_sync.py`, hook `auto_sync_pending_closings` en `app/__init__.py`): en cualquier petición (admin, solo lectura o vendedora), como mucho una revisión cada 5 min por proceso, desde las 6 am hora Colombia, pasa a Cuentas los cierres exitosos (`can_sync`) de días ANTERIORES a hoy que sigan pendientes, de las dos tiendas sin importar la tienda de quien entró. Usa el mismo `_claim_and_credit_closing` del botón y el cron (UPDATE atómico: nunca suma dos veces). El cierre de hoy sigue esperando al cron de las 10 pm; un cierre no exitoso sigue bloqueado. Si falla, solo se loguea (nunca tumba la petición). Se apaga con `AUTO_SYNC_CLOSINGS = False` (apagado en `TestingConfig`; `tests/test_closing_auto_sync.py` lo prende, 9 pruebas).
+- Textos "9 pm" → "10 pm": mensaje de `closing_corrections`, `docs/GUIA_CUENTAS_DIARIAS.md` y comentarios.
+- 422/422 pruebas (PC de la entidad, sin parche).
+
 ## [2026-12-02] - Segunda corrida del cron (5:30 am) y hora Colombia en todo el backend
 
 - Caso: el cierre del 1-dic de Primavera se envió después de que corrió el cron de las 9 pm (corrió a las 10:37 pm) y quedó "1 cierre sin sincronizar" hasta que el admin lo sincronizó a mano el 2-dic a las 11:22 am. No hubo daño: los movimientos de un cierre llevan la fecha del cierre (`month_sheet._effective_dates`, `monthly_summary`), no la del clic, y un cierre sincronizado no se vuelve a sumar.

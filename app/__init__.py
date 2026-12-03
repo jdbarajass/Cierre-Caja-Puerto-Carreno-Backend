@@ -148,6 +148,18 @@ def create_app(config_class=Config):
         except InvalidStoreError as e:
             return {'success': False, 'message': str(e)}, 400
 
+    # Último recurso si el cron de GitHub no corrió (2026-12-03): al entrar
+    # cualquiera, pasa a Cuentas los cierres exitosos de días anteriores que
+    # sigan pendientes (las dos tiendas, una revisión cada 5 min como mucho).
+    # Ver app/services/closing_auto_sync.py.
+    @app.before_request
+    def auto_sync_pending_closings():
+        if request.method == 'OPTIONS':
+            return None
+        from app.services.closing_auto_sync import maybe_catch_up
+        maybe_catch_up()
+        return None
+
     # Agregar headers CORS manualmente en cada respuesta como backup
     @app.after_request
     def after_request(response):

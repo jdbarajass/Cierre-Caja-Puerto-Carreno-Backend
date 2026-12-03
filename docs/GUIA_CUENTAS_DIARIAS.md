@@ -40,7 +40,7 @@ Los cambios ya están guardados en tu computador ("commit"). Falta **subirlos a 
 
 ### 2.2 Cuentas → Mes
 1. Entra a **Gestión → Cuentas → Mes**.
-2. Toca **"Traer ventas de Alegra"**. La primera vez trae todo desde el 1 de octubre (puede tardar un minuto). Después se carga sola cada noche a las 9 pm.
+2. Toca **"Traer ventas de Alegra"**. La primera vez trae todo desde el 1 de octubre (puede tardar un minuto). Después se carga sola cada noche a las 10 pm.
 3. Revisa que la tabla de ventas diarias cuadre con tu Excel (el 5 de octubre ya se comprobó que cuadra al peso).
 
 ### 2.3 Cuentas → Año (resumen mensual y anual)
@@ -81,7 +81,7 @@ Los cambios ya están guardados en tu computador ("commit"). Falta **subirlos a 
 - Lee los avisos amarillos si salen (ej. "el Excel es de otro día", "el efectivo de Alegra del Excel no es igual al de hoy", "el excedente de transferencias se puso como QR"), revisa los valores y toca **"Realizar Cierre"** como siempre.
 
 **Cada noche, después del cierre de caja:**
-- En **Gestión de cuentas** toca **"Sincronizar ahora"** (o espera el automático de las 9 pm). **Solo pasa a las cuentas un cierre que salió "Cierre exitoso".** Si un cierre salió con diferencia, junto al botón aparece **"Sin Cierre exitoso: (fecha)"** y ese día no se suma: la vendedora corrige los valores en Cierre diario de caja y lo vuelve a enviar; cuando salga exitoso, se sincroniza normal.
+- En **Gestión de cuentas** toca **"Sincronizar ahora"** (o espera el automático: 10 pm y 5 am; si ninguno corrió, desde las 6 am la plataforma lo pasa sola apenas alguien entra). **Solo pasa a las cuentas un cierre que salió "Cierre exitoso".** Si un cierre salió con diferencia, junto al botón aparece **"Sin Cierre exitoso: (fecha)"** y ese día no se suma: la vendedora corrige los valores en Cierre diario de caja y lo vuelve a enviar; cuando salga exitoso, se sincroniza normal.
 - Los **excedentes** del cierre (plata que entró pero no es venta: la diferencia de un cambio de prenda o de una tarjeta regalo, las vueltas que deja un cliente) entran a la cuenta del medio por el que llegaron (efectivo, QR, Nequi…), **aparte de las ventas**. Así el saldo cuadra con el banco y las ventas, metas e incentivos no cambian.
 
 **Cada semana (o cuando quieras revisar):**
@@ -129,7 +129,7 @@ Mientras tanto, **Metas** y la **comparación con el año anterior** del cierre 
 
 ## Respaldo de facturas (antes de una anulación masiva)
 
-La plataforma guarda su propia copia de **todas** las facturas desde el 1 de enero de 2026 (cada noche a las 9 pm). Esta es la sección para protegerla si algún día se van a anular facturas en Alegra de forma masiva, como pasó con las de 2025.
+La plataforma guarda su propia copia de **todas** las facturas desde el 1 de enero de 2026 (cada noche a las 10 pm). Esta es la sección para protegerla si algún día se van a anular facturas en Alegra de forma masiva, como pasó con las de 2025.
 
 **Dónde:** Estadísticas → **Respaldo de facturas**.
 

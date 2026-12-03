@@ -89,9 +89,14 @@ class Config:
     LOCKOUT_TIME_MINUTES = int(os.getenv('LOCKOUT_TIME_MINUTES', '15'))
 
     # Token compartido con el workflow de GitHub Actions que dispara la
-    # sincronización diaria de Cuentas (POST /api/accounts/sync-daily) a las 9pm.
-    # Si queda vacío, ese endpoint solo acepta JWT de un usuario admin.
+    # sincronización diaria de Cuentas (POST /api/accounts/sync-daily) a las
+    # 10 pm y 5 am Colombia. Si queda vacío, ese endpoint solo acepta JWT de
+    # un usuario admin.
     DAILY_SYNC_TOKEN = os.getenv('DAILY_SYNC_TOKEN', '')
+
+    # Último recurso si el cron no corrió: al entrar cualquiera, pasar a
+    # Cuentas los cierres exitosos de días anteriores (app/services/closing_auto_sync.py).
+    AUTO_SYNC_CLOSINGS = True
 
     @classmethod
     def validate(cls):
@@ -165,6 +170,9 @@ class TestingConfig(Config):
     """Configuración para tests"""
     TESTING = True
     DEBUG = True
+    # Las pruebas crean cierres de días pasados y esperan que sigan pendientes
+    # hasta llamar sync-daily; tests/test_closing_auto_sync.py lo prende.
+    AUTO_SYNC_CLOSINGS = False
 
 
 # Mapeo de configuraciones
