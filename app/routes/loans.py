@@ -6,6 +6,7 @@ Ver app/models/loan.py y app/services/loans.py.
 - POST /api/loans                      crear un préstamo (admin)
 - PUT  /api/loans/<id>                 editar con recálculo y rastro (admin)
 - POST /api/loans/<id>/payments        cuota descontada del préstamo o ajuste de saldo (admin)
+- PUT  /api/loans/group-notes          anotaciones de una tarjeta {group_name, notes} (admin)
 - DELETE /api/loans/payments/<id>      borrar una de esas dos (admin); los pagos con plata
                                        se borran desde Cuentas → Gastos
 """
@@ -116,3 +117,20 @@ def delete_payment(payment_id):
     db.session.delete(p)
     db.session.commit()
     return jsonify({'success': True, 'groups': _groups()}), 200
+
+
+@bp.route('/api/loans/group-notes', methods=['PUT', 'OPTIONS'])
+@token_required
+def save_group_notes():
+    if request.method == 'OPTIONS':
+        return '', 204
+    err = _require_admin()
+    if err:
+        return err
+    try:
+        svc.save_group_notes(get_current_store(), request.get_json() or {}, get_current_user())
+        db.session.commit()
+        return jsonify({'success': True, 'groups': _groups()}), 200
+    except svc.LoanError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400

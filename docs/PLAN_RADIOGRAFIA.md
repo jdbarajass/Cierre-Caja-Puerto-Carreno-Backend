@@ -479,3 +479,13 @@ Ver CHANGELOG del backend. Falta deploy y cargar en producción (con el admin, t
   cuota 1 del de 37M, descontados del préstamo. Las cuotas que se envían del efectivo ($527.600 del de 10M y $421.000 del
   de 37M) las registra el usuario cuando las envíe, desde la tarjeta.
 - Límite conocido: el interés de una cuota descontada del préstamo no entra como gasto del mes (no salió plata).
+
+### Fase 0c — Anotaciones de la tarjeta y nota de los pagos (2026-12-05)
+Pedido del usuario: debajo de la tarjeta de don Miguel, unido a ella, **un solo recuadro de anotaciones** (no uno por
+préstamo) para ir escribiendo lo que se paga y acordarse. Hecho para todas las tarjetas de préstamos:
+- Tabla `loan_group_notes` (`LoanGroupNote`, por tienda, una fila por `group_name`), `PUT /api/loans/group-notes`.
+  Texto libre: no mueve cuentas ni la deuda (regla: solo se resta lo que se registra a mano como pago).
+- Corrección: la tabla de pagos del préstamo muestra la nota escrita al registrar el pago (Observaciones del gasto), no
+  el concepto automático; también en los pagos ya registrados.
+- Revisión del 5-dic con la tarjeta del usuario: "pagado $2.033.233" = las cuotas 1 de noviembre (554.633 + 530.000
+  descontados + 527.600 + 421.000 enviados); "Falta la cuota de este mes (3)" = ningún pago de diciembre registrado.

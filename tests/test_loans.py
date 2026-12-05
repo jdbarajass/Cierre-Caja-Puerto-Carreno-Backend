@@ -230,3 +230,40 @@ def test_validaciones_y_solo_lectura(client, h):
     assert client.put(f'/api/loans/{lid}', headers=viewer, json={'principal': 1}).status_code == 403
     assert client.post(f'/api/loans/{lid}/payments', headers=viewer,
                        json={'kind': 'descontado', 'amount': 1}).status_code == 403
+
+
+def test_anotaciones_de_la_tarjeta(client, h):
+    """2026-12-05: un solo recuadro de anotaciones por tarjeta, por tienda."""
+    p = h('primavera')
+    for name, principal, term, cuota in DON_MIGUEL:
+        _create(client, p, name=name, principal=principal, term_months=term, installment=cuota)
+    assert _groups(client, p)[0]['notes'] is None
+    resp = client.put('/api/loans/group-notes', headers=p,
+                      json={'group_name': 'Don Miguel (BBVA)', 'notes': '  5-dic: cuota del 20M por QR  '})
+    assert resp.status_code == 200, resp.get_json()
+    g = _groups(client, p)[0]
+    assert g['notes'] == '5-dic: cuota del 20M por QR' and g['notes_updated_by'] == 'admin1@test.com'
+    assert g['balance'] == 67000000                                       # no mueve la deuda
+    # Se reemplaza (no se duplica) y se puede vaciar
+    client.put('/api/loans/group-notes', headers=p, json={'group_name': 'Don Miguel (BBVA)', 'notes': 'otra'})
+    assert _groups(client, p)[0]['notes'] == 'otra'
+    client.put('/api/loans/group-notes', headers=p, json={'group_name': 'Don Miguel (BBVA)', 'notes': ''})
+    assert _groups(client, p)[0]['notes'] is None
+    # Tarjeta de otra tienda o inexistente: 400; solo lectura: 403
+    assert client.put('/api/loans/group-notes', headers=h(),
+                      json={'group_name': 'Don Miguel (BBVA)', 'notes': 'x'}).status_code == 400
+    assert client.put('/api/loans/group-notes', headers=h('primavera', role='viewer'),
+                      json={'group_name': 'Don Miguel (BBVA)', 'notes': 'x'}).status_code == 403
+
+
+def test_pago_con_plata_muestra_la_nota_escrita(client, h):
+    """2026-12-05: la nota del pago (Observaciones del gasto) se ve en la tabla del préstamo."""
+    p = h('primavera')
+    lid = _create(client, p, name='Préstamo de $20.000.000', principal=20000000, term_months=60, installment=554633)
+    client.post('/api/expenses', headers=p, json={'date': '2026-11-07', 'concept': 'Cuota Don Miguel',
+                                                  'subcategory': 'cuota_banco', 'qr': 554633, 'loan_id': lid,
+                                                  'notes': 'Cuota 2 de 60, pagada por QR'})
+    assert _loan(client, p, lid)['payments'][0]['note'] == 'Cuota 2 de 60, pagada por QR'
+    client.post('/api/expenses', headers=p, json={'date': '2026-11-08', 'concept': 'Cuota sin nota',
+                                                  'subcategory': 'cuota_banco', 'qr': 1000, 'loan_id': lid})
+    assert _loan(client, p, lid)['payments'][1]['note'] == 'Cuota sin nota'

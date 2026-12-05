@@ -20,7 +20,9 @@ from collections import defaultdict
 from datetime import date, datetime
 from typing import Any, Dict, Iterable, List, Optional
 
-from app.models.loan import PAYMENT_KINDS, Loan, LoanPayment
+import pytz
+
+from app.models.loan import PAYMENT_KINDS, Loan, LoanGroupNote, LoanPayment
 from app.models.user import db
 
 
@@ -159,6 +161,29 @@ def loan_view(loan: Loan, payments: List[LoanPayment], today: date) -> Dict[str,
     }
 
 
+def _notes_from_expenses(cards: Iterable[Dict[str, Any]]) -> None:
+    """Los pagos con plata muestran la nota escrita en su gasto (Observaciones),
+    también los registrados antes del 2026-12-05 (guardaban solo el concepto)."""
+    from app.models.expense import Expense
+    rows = [r for g in cards for l in g['loans'] for r in l['payments'] if r['expense_id']]
+    if not rows:
+        return
+    notes = dict(db.session.query(Expense.id, Expense.notes)
+                 .filter(Expense.id.in_({r['expense_id'] for r in rows})).all())
+    for r in rows:
+        text = (notes.get(r['expense_id']) or '').strip()
+        if text:
+            r['note'] = text
+
+
+def _colombia_iso(utc_naive: Optional[datetime]) -> Optional[str]:
+    """updated_at se guarda en UTC sin zona; se muestra en hora Colombia."""
+    if not utc_naive:
+        return None
+    from app.utils.timezone import COLOMBIA_TZ
+    return pytz.utc.localize(utc_naive).astimezone(COLOMBIA_TZ).replace(tzinfo=None).isoformat(timespec='seconds')
+
+
 def groups(store: str, today: date) -> List[Dict[str, Any]]:
     loans = Loan.for_store(store).order_by(Loan.sort_order.asc(), Loan.id.asc()).all()
     payments = _payments_of(l.id for l in loans)
@@ -167,8 +192,11 @@ def groups(store: str, today: date) -> List[Dict[str, Any]]:
         v = loan_view(loan, payments.get(loan.id, []), today)
         g = cards.setdefault(loan.group_name, {'group_name': loan.group_name, 'loans': []})
         g['loans'].append(v)
+    _notes_from_expenses(cards.values())
+    notes = {n.group_name: n for n in LoanGroupNote.for_store(store).all()}
     out = []
     for g in cards.values():
+        note = notes.get(g['group_name'])
         active = [l for l in g['loans'] if l['active']]
         g.update({
             'principal': sum(l['principal'] for l in g['loans']),
@@ -178,6 +206,9 @@ def groups(store: str, today: date) -> List[Dict[str, Any]]:
             'installment': sum(l['installment'] or 0 for l in active) or None,
             'pending_this_month': [l['name'] for l in active if l['pending_this_month']],
             'due_day': min((l['due_day'] for l in active), default=25),
+            'notes': note.notes if note else None,
+            'notes_updated_at': _colombia_iso(note.updated_at) if note else None,
+            'notes_updated_by': note.updated_by if note else None,
         })
         out.append(g)
     return out
@@ -265,6 +296,26 @@ def apply_changes(loan: Loan, data: Dict[str, Any], user: Dict[str, Any], creati
             loan.history = json.dumps(hist, ensure_ascii=False)
 
 
+NOTES_MAX = 20000
+
+
+def save_group_notes(store: str, data: Dict[str, Any], user: Dict[str, Any]) -> None:
+    """Anotaciones de una tarjeta (texto libre, una por tarjeta). No hace commit."""
+    group_name = (data.get('group_name') or '').strip()
+    if not group_name or not Loan.for_store(store).filter_by(group_name=group_name).first():
+        raise LoanError('Esa tarjeta no existe en esta tienda')
+    text = (data.get('notes') or '').strip()
+    if len(text) > NOTES_MAX:
+        raise LoanError(f'Las anotaciones son muy largas (máximo {NOTES_MAX:,} letras)'.replace(',', '.'))
+    note = LoanGroupNote.for_store(store).filter_by(group_name=group_name).first()
+    if note is None:
+        note = LoanGroupNote(store_code=store, group_name=group_name)
+        db.session.add(note)
+    note.notes = text or None
+    note.updated_by = user.get('email')
+    note.updated_at = datetime.utcnow()
+
+
 def add_manual_payment(loan: Loan, data: Dict[str, Any], user: Dict[str, Any], today: date) -> LoanPayment:
     """Cuota descontada del préstamo o ajuste de saldo (los pagos con plata se
     registran como gasto, ver sync_from_expense)."""
@@ -316,7 +367,10 @@ def sync_from_expense(expense: Any, is_delete: bool = False) -> None:
     p.date = expense.date
     p.kind = 'pago'
     p.amount = expense.total
-    p.note = expense.concept
+    # Lo que se escribió en la nota del pago (Observaciones del gasto); si no
+    # hay nada, el concepto del gasto (2026-12-05: antes siempre el concepto y
+    # la nota escrita no se veía en la tabla del préstamo).
+    p.note = (expense.notes or '').strip() or expense.concept
     if existing is None:
         db.session.add(p)
 

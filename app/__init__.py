@@ -71,7 +71,7 @@ def create_app(config_class=Config):
     from app.models.monthly_summary import InventorySnapshot, MonthlySummaryOverride  # Cuentas → Año (Fase 3)
     from app.models.incentive import IncentiveRule  # Incentivos por meta (Fase 4)
     from app.models.inventory_request import InventoryRequest  # Ajustes de inventario (docs/PLAN_AJUSTES_INVENTARIO.md)
-    from app.models.loan import Loan, LoanPayment  # Préstamos de cada tienda (docs/PLAN_RADIOGRAFIA.md, Fase 0c)
+    from app.models.loan import Loan, LoanGroupNote, LoanPayment  # Préstamos de cada tienda (docs/PLAN_RADIOGRAFIA.md, Fase 0c)
     from app.models.repurchase_bill import RepurchaseBillBatch  # Pago de facturas de recompra (2026-11-22)
 
     db.init_app(app)

@@ -20,6 +20,11 @@ Los pagos son `LoanPayment`:
   de las cuentas, no es gasto del mes).
 - kind='ajuste': "Ajustar saldo" para igualar con el banco (con nota); no es
   pago ni gasto.
+
+`LoanGroupNote` (2026-12-05, pedido del usuario): un solo recuadro de
+anotaciones por tarjeta (`group_name`), pegado debajo de la tarjeta en
+Cuentas → Resumen, para ir escribiendo a mano lo que se va pagando. Es texto
+libre: no mueve cuentas ni la deuda.
 """
 from datetime import datetime
 
@@ -63,3 +68,14 @@ class LoanPayment(StoreScopedMixin, db.Model):
     note = db.Column(db.Text, nullable=True)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class LoanGroupNote(StoreScopedMixin, db.Model):
+    __tablename__ = 'loan_group_notes'
+    __table_args__ = (db.UniqueConstraint('store_code', 'group_name', name='uq_loan_group_notes_store_group'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    group_name = db.Column(db.String(100), nullable=False)   # la tarjeta ("Don Miguel (BBVA)")
+    notes = db.Column(db.Text, nullable=True)
+    updated_by = db.Column(db.String(150), nullable=True)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

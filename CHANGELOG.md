@@ -2,6 +2,14 @@
 
 ---
 
+## [2026-12-05] - Préstamos: anotaciones de la tarjeta y nota de los pagos
+
+Pedido del usuario: un solo recuadro de anotaciones unido a la tarjeta de don Miguel (y de cualquier tarjeta de préstamos) para ir escribiendo lo que se paga.
+- Modelo `LoanGroupNote` (`app/models/loan.py`, tabla nueva `loan_group_notes`, por tienda, única por `store_code` + `group_name`; la crea `db.create_all()` al arrancar). Texto libre: no mueve cuentas ni la deuda.
+- `PUT /api/loans/group-notes` `{group_name, notes}` (admin; solo lectura 403; tarjeta inexistente u otra tienda 400; vacío lo borra). `GET /api/loans` trae en cada tarjeta `notes`, `notes_updated_at`, `notes_updated_by`.
+- Corrección: la tabla de pagos del préstamo mostraba siempre el concepto del gasto ("Cuota Don Miguel (BBVA) · Préstamo de…") y no la nota escrita al registrar el pago. Ahora `sync_from_expense` guarda las Observaciones del gasto (o el concepto si no hay) y `groups()` las lee del gasto, así también se ven en los pagos ya registrados.
+- Tests en `tests/test_loans.py`.
+
 ## [2026-12-03] (2) - Corrida completa una sola vez por día, la haga quien la haga
 
 - Pedido del usuario: cualquiera de las tres (cron de las 10 pm, cron de las 5 am o alguien que entra) hace la corrida completa que antes solo hacía el cron de la noche (cierres + copia de facturas con pagos por medio, llegadas de datáfono/Addi, compras e inventario + alertas del día) si todavía no se hizo, sin duplicar nada.
