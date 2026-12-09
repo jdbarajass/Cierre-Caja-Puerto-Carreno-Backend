@@ -8,6 +8,7 @@
 - `Loan.monthly_insurance` (columna nueva, migración en `app/__init__.py`): seguro fijo al mes. cuota = cuota francesa + seguro. En `schedule` cada mes el pago cubre primero el interés, luego el seguro y el resto baja la deuda; filas con `insurance`, totales `insurance_total` (préstamo y tarjeta). La tasa que sale de la cuota descuenta el seguro; cambiar el seguro recalcula la cuota; la cuota debe ser mayor que el seguro.
 - `finance_cost_by_expense` (interés y seguro por separado); `interest_by_expense` = interés + seguro, así que Año, comparativo y Radiografía siguen contando el seguro como gasto financiero (no como baja de la deuda). Flujo de caja: "Interés y seguro de: …" cuando hay seguro.
 - Pruebas `test_seguro_aparte_del_interes` y `test_seguro_cuenta_como_gasto_financiero_de_la_cuota`.
+- Datos corregidos en producción tras el deploy (Primavera, por API con permiso del usuario, con nota "Ajuste del 9-dic" en el historial de cada préstamo): 20M = 20.238.000, 1,6152 %, 60 meses, seguro 24.032,63, cuota 553.281; 37M = 1,1 %, 60 meses, seguro 105.343 (estimado), cuota 951.000; 10M = 1,98 % confirmada. Luego "Ajustar saldo" (solo el préstamo, no mueve cuentas) al saldo de la app BBVA del 9-dic: 20M = 19.979.457,93 y 10M = 9.441.174,70; 37M queda en 36.117.861 (cooperativa, sin app). Cuentas sin cambios (EFECTIVO 3.518.400, QR 2.233.606). Radiografía de diciembre: "Interés y seguro de…" 37M 507.518 (antes 703.457) y 20M 347.627 (antes 366.544).
 
 ## [2026-12-09] Gastos fijos: el pago de cada mes y el del mes anterior
 
