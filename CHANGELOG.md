@@ -7,6 +7,8 @@
 - Caso real (Carreño): la luz de noviembre se anotó con un estimado de 360.000 (gasto #122) y al llegar el recibo de 317.000 se tocó "Registrar pago" en diciembre, que anota un pago NUEVO (#148): la luz quedó restada dos veces (677.000) del EFECTIVO. Corregido en producción por API con permiso del usuario: #122 = 317.000 con nota "Ajuste del 9-dic…" y #148 borrado; EFECTIVO 2.184.800 → 2.544.800 (verificado).
 - `GET /api/expenses/fixed`: cada gasto fijo trae `payments` (los pagos del mes, completos, para que el lápiz de la tabla los corrija) y `previous_payment` (el último pago del mes anterior; enero mira a diciembre del año anterior) para el aviso de "Registrar pago". Sin cambios de base de datos.
 - Prueba `test_gasto_fijo_trae_pagos_del_mes_y_el_del_mes_anterior`. 434/434 pruebas (PC de la entidad, sin parche).
+- Auditoría en producción el mismo día (tras el deploy, solo lectura): en las dos tiendas cada saldo = suma de sus movimientos, los 141 gastos de oct-dic cuadran con sus movimientos, sin movimientos huérfanos; préstamos (`ff46e11`, del otro PC) responden con sus anotaciones; el rebase no cambió nada de préstamos. Los fijos con varios pagos en el mes son a propósito (sueldo por empleada, cuota por préstamo): ahora también `previous_payments` (todos los del mes anterior, en orden); `previous_payment` sigue siendo el último. Prueba `test_gasto_fijo_con_varios_pagos_en_el_mes`.
+
 
 ## [2026-12-05] - Préstamos: anotaciones de la tarjeta y nota de los pagos
 

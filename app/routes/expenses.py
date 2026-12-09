@@ -604,11 +604,12 @@ def list_fixed():
         # lo muestra para que, si el recibo que llegó es de ese mes (ej. la luz
         # se anotó con un valor estimado), se corrija ese pago y no se anote otro.
         prev_ym = f'{year - 1}-12' if month == 1 else f'{year}-{month - 1:02d}'
+        # Puede haber varios a propósito (sueldo por empleada, cuota por préstamo).
         previous = {}
         for e in Expense.for_current_store().filter(
                 Expense.period == prev_ym, Expense.fixed_expense_id.isnot(None)).order_by(
                 Expense.date.asc(), Expense.id.asc()).all():
-            previous[e.fixed_expense_id] = e.to_dict()  # el último del mes
+            previous.setdefault(e.fixed_expense_id, []).append(e.to_dict())
 
         result = []
         for f in fixed:
@@ -628,7 +629,8 @@ def list_fixed():
                 d['expense_ids'] = []
                 d['paid_date'] = None
                 d['payments'] = []
-            d['previous_payment'] = previous.get(f.id)
+            d['previous_payments'] = previous.get(f.id, [])
+            d['previous_payment'] = d['previous_payments'][-1] if d['previous_payments'] else None
             if f.active or p:
                 result.append(d)
         inactive = [f.to_dict() for f in fixed if not f.active]

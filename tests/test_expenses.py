@@ -231,6 +231,22 @@ def test_gasto_fijo_trae_pagos_del_mes_y_el_del_mes_anterior(client, h):
     assert next(f for f in jan['items'] if f['id'] == fid)['previous_payment']['id'] == dic['id']
 
 
+def test_gasto_fijo_con_varios_pagos_en_el_mes(client, h):
+    """Sueldos (uno por empleada) o cuotas (una por préstamo): todos los pagos
+    del mes y todos los del mes anterior, en orden."""
+    fid = client.post('/api/expenses/fixed', headers=h(),
+                      json={'name': 'Sueldos 2da quincena', 'amount': 1500000, 'due_day': 30}).get_json()['item']['id']
+    a = _post(client, h(), date='2026-11-30', concept='Sueldo Mónica', efectivo=850000, fixed_expense_id=fid).get_json()['item']
+    b = _post(client, h(), date='2026-11-30', concept='Sueldo Rita', efectivo=650000, fixed_expense_id=fid,
+              confirm_duplicate=True).get_json()['item']
+    nov = next(f for f in client.get('/api/expenses/fixed?year=2026&month=11', headers=h()).get_json()['items'] if f['id'] == fid)
+    assert [p['id'] for p in nov['payments']] == [a['id'], b['id']] and nov['paid_amount'] == 1500000
+    assert nov['previous_payments'] == []
+    dic = next(f for f in client.get('/api/expenses/fixed?year=2026&month=12', headers=h()).get_json()['items'] if f['id'] == fid)
+    assert [p['id'] for p in dic['previous_payments']] == [a['id'], b['id']]
+    assert dic['previous_payment']['id'] == b['id']
+
+
 # ─── Préstamos entre tiendas y separación por tienda ────────────────────────
 
 def test_prestamo_entre_tiendas(client, h):
