@@ -267,3 +267,52 @@ def test_pago_con_plata_muestra_la_nota_escrita(client, h):
     client.post('/api/expenses', headers=p, json={'date': '2026-11-08', 'concept': 'Cuota sin nota',
                                                   'subcategory': 'cuota_banco', 'qr': 1000, 'loan_id': lid})
     assert _loan(client, p, lid)['payments'][1]['note'] == 'Cuota sin nota'
+
+
+def test_seguro_aparte_del_interes(client, h):
+    """2026-12-09: la cuota del BBVA (20M) trae $24.032,63 de seguro de vida.
+    Con 21,2 % E.A. (1,6152 % al mes) y $20.238.000 a 60 meses la cuota es
+    $529.248 + seguro = $553.281; el seguro no es interés ni baja la deuda."""
+    hd = h('primavera')
+    lid = _create(client, hd, name='Préstamo de $20.000.000', principal=20238000, term_months=60,
+                  monthly_rate_pct=1.6152, monthly_insurance=24032.63)
+    loan = _loan(client, hd, lid)
+    assert loan["installment"] == pytest.approx(553281, abs=10)
+    assert loan['monthly_insurance'] == pytest.approx(24032.63)
+    assert loan['installments_left'] == 60
+
+    client.post(f'/api/loans/{lid}/payments', headers=hd,
+                json={'kind': 'descontado', 'amount': 553281, 'date': '2026-11-06'})
+    row = _loan(client, hd, lid)['payments'][0]
+    assert row['interest'] == round(20238000 * 0.016152)
+    assert row['insurance'] == pytest.approx(24032.63)
+    assert row['capital'] == pytest.approx(553281 - row['interest'] - 24032.63)
+    g = next(g for g in _groups(client, hd) if g['group_name'] == 'Don Miguel (BBVA)')
+    assert g['insurance_total'] == pytest.approx(24032.63)
+
+    # Con cuota y seguro (sin tasa) la tasa sale de la cuota sin el seguro
+    resp = client.put(f'/api/loans/{lid}', headers=hd, json={'installment': 553281, 'monthly_rate_pct': ''})
+    assert resp.status_code == 200
+    assert _loan(client, hd, lid)['monthly_rate_pct'] == pytest.approx(1.6152, abs=0.001)
+    # Cuota menor o igual al seguro: no
+    assert client.put(f'/api/loans/{lid}', headers=hd, json={'installment': 20000}).status_code == 400
+
+
+def test_seguro_cuenta_como_gasto_financiero_de_la_cuota(app):
+    """interest_by_expense = interés + seguro (gasto financiero); el resto baja la deuda."""
+    from app.models.loan import Loan, LoanPayment
+    from app.models.user import db
+    with app.app_context():
+        loan = Loan(store_code='primavera', group_name='Cooperativa', name='37M', principal=37000000,
+                    start_date=date(2026, 11, 6), term_months=60, monthly_rate_pct=1.1,
+                    installment=951000, monthly_insurance=105000)
+        db.session.add(loan)
+        db.session.flush()
+        db.session.add(LoanPayment(store_code='primavera', loan_id=loan.id, date=date(2026, 12, 4),
+                                   kind='pago', amount=951000, expense_id=999))
+        db.session.commit()
+
+        class E:
+            id, loan_id = 999, loan.id
+        assert svc.finance_cost_by_expense([E()]) == {999: {'interest': 407000, 'insurance': 105000}}
+        assert svc.interest_by_expense([E()]) == {999: 512000}

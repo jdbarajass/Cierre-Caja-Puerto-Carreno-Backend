@@ -61,7 +61,7 @@ def _expense_id(ref: Optional[str]) -> Optional[int]:
 # ─────────────────────────────────────────────
 
 def _month_flow(store: str, start: date, end: date, period: str) -> Dict[str, Any]:
-    from app.services.loans import interest_by_expense
+    from app.services.loans import finance_cost_by_expense
     from app.services.month_sheet import _effective_dates, account_statement
 
     statement = account_statement(store, start, end, period)
@@ -98,7 +98,8 @@ def _month_flow(store: str, start: date, end: date, period: str) -> Dict[str, An
     # Gastos pagados de la caja del día: el cierre ya los descontó del efectivo
     caja = Expense.for_store(store).filter(Expense.date >= start, Expense.date <= end,
                                            Expense.account_mode == 'caja', Expense.direction == 'out').all()
-    interest = interest_by_expense(list(expenses.values()) + caja)
+    costs = finance_cost_by_expense(list(expenses.values()) + caja)
+    interest = {k: v['interest'] + v['insurance'] for k, v in costs.items()}
 
     def add_out(e: Expense, amount: float, from_caja: bool = False):
         part = min(interest.get(e.id, 0), amount)
@@ -107,7 +108,8 @@ def _month_flow(store: str, start: date, end: date, period: str) -> Dict[str, An
         if part:
             # El interés de una cuota es gasto financiero: se ve en su clase con su detalle
             outs[r.FINANCIERO] += part
-            out_items[r.FINANCIERO].append({**base, 'concept': f'Interés de: {e.concept}', 'amount': part, 'interest': 0})
+            label = 'Interés y seguro de' if costs[e.id]['insurance'] else 'Interés de'
+            out_items[r.FINANCIERO].append({**base, 'concept': f'{label}: {e.concept}', 'amount': part, 'interest': 0})
         outs[cls] += amount - part
         out_items[cls].append({**base, 'concept': e.concept, 'amount': amount - part, 'interest': part})
 

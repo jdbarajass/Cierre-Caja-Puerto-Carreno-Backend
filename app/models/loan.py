@@ -21,6 +21,10 @@ Los pagos son `LoanPayment`:
 - kind='ajuste': "Ajustar saldo" para igualar con el banco (con nota); no es
   pago ni gasto.
 
+Seguro (`monthly_insurance`, 2026-12-09, pedido del usuario): parte fija de
+la cuota que no es interés ni baja la deuda (seguro de vida, otros cobros).
+cuota = cuota francesa (capital + interés) + seguro.
+
 `LoanGroupNote` (2026-12-05, pedido del usuario): un solo recuadro de
 anotaciones por tarjeta (`group_name`), pegado debajo de la tarjeta en
 Cuentas → Resumen, para ir escribiendo a mano lo que se va pagando. Es texto
@@ -45,7 +49,8 @@ class Loan(StoreScopedMixin, db.Model):
     term_months = db.Column(db.Integer, nullable=True)       # plazo
     monthly_rate_pct = db.Column(db.Float, nullable=True)    # interés mensual %
     rate_estimated = db.Column(db.Boolean, default=True, nullable=False)
-    installment = db.Column(db.Float, nullable=True)         # cuota (None = libre)
+    installment = db.Column(db.Float, nullable=True)         # cuota (None = libre), con el seguro
+    monthly_insurance = db.Column(db.Float, nullable=True)   # seguro y otros cobros fijos del mes (2026-12-09)
     due_day = db.Column(db.Integer, default=25, nullable=False)  # el aviso sale desde este día
     fixed_expense_id = db.Column(db.Integer, nullable=True)  # gasto fijo de la cuota
     active = db.Column(db.Boolean, default=True, nullable=False)

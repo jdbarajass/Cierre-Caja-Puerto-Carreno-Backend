@@ -695,6 +695,7 @@ def _migrate_employee_tables(db, app):
         add_column_if_missing(conn, 'expenses', 'arrived_method', 'VARCHAR(20)')
         add_column_if_missing(conn, 'expenses', 'linked_from_id', 'INTEGER')
         add_column_if_missing(conn, 'expenses', 'loan_id', 'INTEGER')  # Fase 0c
+        add_column_if_missing(conn, 'loans', 'monthly_insurance', 'FLOAT')  # seguro de la cuota (2026-12-09)
         add_column_if_missing(conn, 'repurchase_entries', 'paid_by_store', 'VARCHAR(20)')
         add_column_if_missing(conn, 'repurchase_entries', 'linked_expense_id', 'INTEGER')
         if 'fixed_expenses' in tables:

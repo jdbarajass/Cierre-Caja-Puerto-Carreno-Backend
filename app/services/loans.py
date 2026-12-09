@@ -13,6 +13,10 @@ Reglas del usuario (2026-11-06):
 - Solo se resta lo que se registra a mano. Lo pendiente del mes es un aviso.
 - Si se cambia el plazo o la tasa se recalcula la cuota; si se cambia la cuota
   se recalcula la tasa. Todo se recalcula de nuevo, incluso los pagos hechos.
+- Seguro (2026-12-09): la cuota del banco trae un seguro fijo al mes que no es
+  interés ni baja la deuda. cuota = cuota francesa + seguro; cada mes el pago
+  cubre primero el interés, luego el seguro y el resto baja la deuda. Interés
+  y seguro son gasto financiero (interest_by_expense devuelve los dos).
 """
 import json
 import math
@@ -77,17 +81,23 @@ def _ordered(payments: Iterable[LoanPayment]) -> List[LoanPayment]:
     return sorted(payments, key=lambda p: (p.date, p.id or 0))
 
 
+def insurance_of(loan: Loan) -> float:
+    return loan.monthly_insurance or 0.0
+
+
 def schedule(loan: Loan, payments: Iterable[LoanPayment]) -> Dict[str, Any]:
-    """Tabla de pagos con interés y capital de cada uno y el saldo después."""
+    """Tabla de pagos con interés, seguro y capital de cada uno y el saldo después."""
     balance = loan.principal
     r = (loan.monthly_rate_pct or 0) / 100
+    ins = insurance_of(loan)
     # Interés del mes (saldo × tasa, con el saldo del primer pago del mes) que
     # falta cubrir: si la cuota se paga en partes, cada parte cubre primero lo
     # que quede de interés de ese mes y el resto baja la deuda.
     month_interest_left: Dict[tuple, float] = {}
-    rows, interest_total, capital_total, paid_total = [], 0.0, 0.0, 0.0
+    month_insurance_left: Dict[tuple, float] = {}
+    rows, interest_total, insurance_total, capital_total, paid_total = [], 0.0, 0.0, 0.0, 0.0
     for p in _ordered(payments):
-        interest = 0.0
+        interest = insurance = 0.0
         if p.kind == 'ajuste':
             capital = p.amount
         else:
@@ -97,18 +107,23 @@ def schedule(loan: Loan, payments: Iterable[LoanPayment]) -> Dict[str, Any]:
             if r:
                 interest = min(month_interest_left[ym], p.amount)
                 month_interest_left[ym] -= interest
-            capital = p.amount - interest
+            if ins:
+                month_insurance_left.setdefault(ym, round(ins, 2))
+                insurance = min(month_insurance_left[ym], p.amount - interest)
+                month_insurance_left[ym] -= insurance
+            capital = p.amount - interest - insurance
             interest_total += interest
+            insurance_total += insurance
             paid_total += p.amount
         capital_total += capital if p.kind != 'ajuste' else 0
         balance -= capital
         rows.append({
             'id': p.id, 'date': p.date.isoformat(), 'kind': p.kind, 'amount': p.amount,
-            'interest': interest, 'capital': capital, 'balance_after': balance,
+            'interest': interest, 'insurance': insurance, 'capital': capital, 'balance_after': balance,
             'expense_id': p.expense_id, 'note': p.note,
         })
     return {'rows': rows, 'balance': balance, 'interest_total': interest_total,
-            'capital_total': capital_total, 'paid_total': paid_total}
+            'insurance_total': insurance_total, 'capital_total': capital_total, 'paid_total': paid_total}
 
 
 def _payments_of(loan_ids: Iterable[int]) -> Dict[int, List[LoanPayment]]:
@@ -121,8 +136,14 @@ def _payments_of(loan_ids: Iterable[int]) -> Dict[int, List[LoanPayment]]:
 
 
 def interest_by_expense(expenses: Iterable[Any]) -> Dict[int, float]:
-    """Parte de interés de cada gasto de cuota ligado a un préstamo con tasa
-    (lo usan Cuentas → Año y el comparativo para pasarla a gasto financiero)."""
+    """Parte de interés + seguro de cada gasto de cuota ligado a un préstamo
+    (lo usan Cuentas → Año, el comparativo y la Radiografía para pasarla a
+    gasto financiero; el resto de la cuota baja la deuda)."""
+    return {k: v['interest'] + v['insurance'] for k, v in finance_cost_by_expense(expenses).items()}
+
+
+def finance_cost_by_expense(expenses: Iterable[Any]) -> Dict[int, Dict[str, float]]:
+    """Interés y seguro, por separado, de cada gasto de cuota con préstamo."""
     loan_ids = {e.loan_id for e in expenses if getattr(e, 'loan_id', None)}
     if not loan_ids:
         return {}
@@ -130,11 +151,11 @@ def interest_by_expense(expenses: Iterable[Any]) -> Dict[int, float]:
     payments = _payments_of(loan_ids)
     out = {}
     for lid, loan in loans.items():
-        if not loan.monthly_rate_pct:
+        if not loan.monthly_rate_pct and not insurance_of(loan):
             continue
         for row in schedule(loan, payments.get(lid, []))['rows']:
-            if row['expense_id'] and row['interest']:
-                out[row['expense_id']] = row['interest']
+            if row['expense_id'] and (row['interest'] or row['insurance']):
+                out[row['expense_id']] = {'interest': row['interest'], 'insurance': row['insurance']}
     return out
 
 
@@ -151,11 +172,14 @@ def loan_view(loan: Loan, payments: List[LoanPayment], today: date) -> Dict[str,
         'principal': loan.principal, 'start_date': loan.start_date.isoformat(),
         'term_months': loan.term_months, 'monthly_rate_pct': loan.monthly_rate_pct,
         'rate_estimated': bool(loan.rate_estimated), 'installment': loan.installment,
+        'monthly_insurance': loan.monthly_insurance,
         'due_day': loan.due_day, 'fixed_expense_id': loan.fixed_expense_id, 'active': bool(loan.active),
         'notes': loan.notes, 'history': json.loads(loan.history) if loan.history else [],
         'payments': sch['rows'], 'paid_total': sch['paid_total'], 'interest_total': sch['interest_total'],
+        'insurance_total': sch['insurance_total'],
         'capital_total': sch['capital_total'], 'balance': sch['balance'],
-        'installments_left': installments_left(sch['balance'], loan.monthly_rate_pct, loan.installment),
+        'installments_left': installments_left(sch['balance'], loan.monthly_rate_pct,
+                                               (loan.installment - insurance_of(loan)) if loan.installment else None),
         'paid_this_month': sum(p.amount for p in month_payments),
         'pending_this_month': bool(loan.active and sch['balance'] > 0 and not month_payments),
     }
@@ -203,6 +227,7 @@ def groups(store: str, today: date) -> List[Dict[str, Any]]:
             'balance': sum(l['balance'] for l in g['loans']),
             'paid_total': sum(l['paid_total'] for l in g['loans']),
             'interest_total': sum(l['interest_total'] for l in g['loans']),
+            'insurance_total': sum(l['insurance_total'] for l in g['loans']),
             'installment': sum(l['installment'] or 0 for l in active) or None,
             'pending_this_month': [l['name'] for l in active if l['pending_this_month']],
             'due_day': min((l['due_day'] for l in active), default=25),
@@ -219,7 +244,7 @@ def groups(store: str, today: date) -> List[Dict[str, Any]]:
 # ─────────────────────────────────────────────
 
 EDITABLE = ('group_name', 'name', 'principal', 'start_date', 'term_months', 'monthly_rate_pct',
-            'installment', 'due_day', 'fixed_expense_id', 'active', 'notes', 'sort_order')
+            'installment', 'monthly_insurance', 'due_day', 'fixed_expense_id', 'active', 'notes', 'sort_order')
 
 
 def _num(value, field, integer=False, allow_none=True):
@@ -264,6 +289,9 @@ def apply_changes(loan: Loan, data: Dict[str, Any], user: Dict[str, Any], creati
     # Plazo, tasa y cuota: el último que se cambia manda y se recalcula el otro
     if creating or 'term_months' in data:
         loan.term_months = _num(data.get('term_months'), 'plazo', integer=True)
+    if creating or 'monthly_insurance' in data:
+        loan.monthly_insurance = _num(data.get('monthly_insurance'), 'seguro') or None
+    ins = insurance_of(loan)
     rate_given = 'monthly_rate_pct' in data and data.get('monthly_rate_pct') not in (None, '')
     inst_given = 'installment' in data and data.get('installment') not in (None, '')
     if rate_given:
@@ -276,14 +304,17 @@ def apply_changes(loan: Loan, data: Dict[str, Any], user: Dict[str, Any], creati
     elif 'installment' in data:
         loan.installment = None
 
+    if inst_given and loan.installment <= ins:
+        raise LoanError('La cuota debe ser mayor que el seguro')
     term_changed = creating or loan.term_months != before['term_months']
+    ins_changed = not creating and (loan.monthly_insurance or None) != (before['monthly_insurance'] or None)
     if inst_given and not rate_given and loan.term_months:
-        # Cambió la cuota (o se creó con cuota y plazo): la tasa sale de ahí (ESTIMADO)
-        loan.monthly_rate_pct = rate_from_payment(loan.principal, loan.term_months, loan.installment)
+        # Cambió la cuota (o se creó con cuota y plazo): la tasa sale de ahí, sin el seguro (ESTIMADO)
+        loan.monthly_rate_pct = rate_from_payment(loan.principal, loan.term_months, loan.installment - ins)
         loan.rate_estimated = True
-    elif (rate_given or term_changed or 'principal' in data) and loan.term_months and loan.monthly_rate_pct is not None \
-            and not inst_given:
-        loan.installment = round(annuity_payment(loan.principal, loan.monthly_rate_pct, loan.term_months))
+    elif (rate_given or term_changed or ins_changed or 'principal' in data) and loan.term_months \
+            and loan.monthly_rate_pct is not None and not inst_given:
+        loan.installment = round(annuity_payment(loan.principal, loan.monthly_rate_pct, loan.term_months) + ins)
 
     if not creating:
         changes = {k: [before[k].isoformat() if isinstance(before[k], date) else before[k],

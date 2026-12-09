@@ -2,6 +2,13 @@
 
 ---
 
+## [2026-12-09] Préstamos: seguro aparte del interés
+
+- Revisión de los préstamos de don Miguel con el usuario (pantallazos de la app del BBVA). El 20M es en realidad de $20.238.000 (20M + Fondo de Garantías), 21,2 % E.A. = 1,6152 % al mes, 60 meses, cuota $553.280,51 que trae $24.032,63 de seguro de vida. El 37M es de una cooperativa (sin app): 1,1 % al mes a 60 meses (estaba a 72 y 1,91 % estimado); con cuota pagada de $951.000 la parte que no es cuota francesa ($845.657) se toma como seguro/otros cobros: $105.343 (ESTIMADO).
+- `Loan.monthly_insurance` (columna nueva, migración en `app/__init__.py`): seguro fijo al mes. cuota = cuota francesa + seguro. En `schedule` cada mes el pago cubre primero el interés, luego el seguro y el resto baja la deuda; filas con `insurance`, totales `insurance_total` (préstamo y tarjeta). La tasa que sale de la cuota descuenta el seguro; cambiar el seguro recalcula la cuota; la cuota debe ser mayor que el seguro.
+- `finance_cost_by_expense` (interés y seguro por separado); `interest_by_expense` = interés + seguro, así que Año, comparativo y Radiografía siguen contando el seguro como gasto financiero (no como baja de la deuda). Flujo de caja: "Interés y seguro de: …" cuando hay seguro.
+- Pruebas `test_seguro_aparte_del_interes` y `test_seguro_cuenta_como_gasto_financiero_de_la_cuota`.
+
 ## [2026-12-09] Gastos fijos: el pago de cada mes y el del mes anterior
 
 - Caso real (Carreño): la luz de noviembre se anotó con un estimado de 360.000 (gasto #122) y al llegar el recibo de 317.000 se tocó "Registrar pago" en diciembre, que anota un pago NUEVO (#148): la luz quedó restada dos veces (677.000) del EFECTIVO. Corregido en producción por API con permiso del usuario: #122 = 317.000 con nota "Ajuste del 9-dic…" y #148 borrado; EFECTIVO 2.184.800 → 2.544.800 (verificado).
