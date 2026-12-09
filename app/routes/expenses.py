@@ -592,11 +592,23 @@ def list_fixed():
             FixedExpense.due_day.asc(), FixedExpense.sort_order.asc(), FixedExpense.id.asc()).all()
         paid = {}
         for e in Expense.for_current_store().filter(
-                Expense.period == ym, Expense.fixed_expense_id.isnot(None)).all():
-            p = paid.setdefault(e.fixed_expense_id, {'amount': 0, 'expense_ids': [], 'last_date': None})
+                Expense.period == ym, Expense.fixed_expense_id.isnot(None)).order_by(
+                Expense.date.asc(), Expense.id.asc()).all():
+            p = paid.setdefault(e.fixed_expense_id, {'amount': 0, 'expense_ids': [], 'last_date': None, 'payments': []})
             p['amount'] += e.total
             p['expense_ids'].append(e.id)
             p['last_date'] = max(p['last_date'] or e.date, e.date)
+            p['payments'].append(e.to_dict())
+
+        # Pago del mes anterior de cada gasto fijo (2026-12-09): "Registrar pago"
+        # lo muestra para que, si el recibo que llegó es de ese mes (ej. la luz
+        # se anotó con un valor estimado), se corrija ese pago y no se anote otro.
+        prev_ym = f'{year - 1}-12' if month == 1 else f'{year}-{month - 1:02d}'
+        previous = {}
+        for e in Expense.for_current_store().filter(
+                Expense.period == prev_ym, Expense.fixed_expense_id.isnot(None)).order_by(
+                Expense.date.asc(), Expense.id.asc()).all():
+            previous[e.fixed_expense_id] = e.to_dict()  # el último del mes
 
         result = []
         for f in fixed:
@@ -609,11 +621,14 @@ def list_fixed():
                 d['paid_amount'] = p['amount']
                 d['expense_ids'] = p['expense_ids']
                 d['paid_date'] = p['last_date'].isoformat()
+                d['payments'] = p['payments']
             else:
                 d['status'] = 'vencido' if f.active and today > due else 'pendiente'
                 d['paid_amount'] = 0
                 d['expense_ids'] = []
                 d['paid_date'] = None
+                d['payments'] = []
+            d['previous_payment'] = previous.get(f.id)
             if f.active or p:
                 result.append(d)
         inactive = [f.to_dict() for f in fixed if not f.active]

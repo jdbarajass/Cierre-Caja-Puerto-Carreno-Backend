@@ -193,6 +193,44 @@ def test_gasto_fijo_crud(client, h):
     assert [i['fixed_expense_id'] for i in items if i['id'] == exp['id']] == [None]
 
 
+def test_gasto_fijo_trae_pagos_del_mes_y_el_del_mes_anterior(client, h):
+    """Caso real 2026-12-09: la luz de noviembre se anotó con un estimado de
+    360.000 y al llegar el recibo (317.000) se anotó otro pago en diciembre.
+    La lista de fijos trae el pago del mes (el lápiz lo corrige) y el del mes
+    anterior (aviso en "Registrar pago"); corregir mueve solo la diferencia."""
+    fid = client.post('/api/expenses/fixed', headers=h(),
+                      json={'name': 'Luz', 'amount': 360000, 'due_day': 30}).get_json()['item']['id']
+    nov = _post(client, h(), date='2026-11-30', concept='Luz', efectivo=360000,
+                fixed_expense_id=fid).get_json()['item']
+    assert _balances(client, h())['cash'] == -360000
+
+    def fixed_row(month):
+        data = client.get(f'/api/expenses/fixed?year=2026&month={month}', headers=h()).get_json()
+        return next(f for f in data['items'] if f['id'] == fid)
+
+    row_nov = fixed_row(11)
+    assert [p['id'] for p in row_nov['payments']] == [nov['id']]
+    assert row_nov['previous_payment'] is None
+
+    row_dic = fixed_row(12)
+    assert row_dic['status'] != 'pagado' and row_dic['payments'] == []
+    assert row_dic['previous_payment']['id'] == nov['id']
+    assert row_dic['previous_payment']['total_with_fee'] == 360000
+
+    # Corregir el de noviembre (no anotar otro): vuelven solo los 43.000
+    resp = client.put(f"/api/expenses/{nov['id']}", headers=h(), json={'efectivo': 317000})
+    assert resp.status_code == 200
+    assert _balances(client, h())['cash'] == -317000
+    assert fixed_row(11)['paid_amount'] == 317000
+    assert fixed_row(12)['previous_payment']['total'] == 317000
+
+    # Enero mira a diciembre del año anterior
+    dic = _post(client, h(), date='2026-12-30', concept='Luz', efectivo=300000,
+                fixed_expense_id=fid).get_json()['item']
+    jan = client.get('/api/expenses/fixed?year=2027&month=1', headers=h()).get_json()
+    assert next(f for f in jan['items'] if f['id'] == fid)['previous_payment']['id'] == dic['id']
+
+
 # ─── Préstamos entre tiendas y separación por tienda ────────────────────────
 
 def test_prestamo_entre_tiendas(client, h):

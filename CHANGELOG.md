@@ -2,6 +2,12 @@
 
 ---
 
+## [2026-12-09] Gastos fijos: el pago de cada mes y el del mes anterior
+
+- Caso real (Carreño): la luz de noviembre se anotó con un estimado de 360.000 (gasto #122) y al llegar el recibo de 317.000 se tocó "Registrar pago" en diciembre, que anota un pago NUEVO (#148): la luz quedó restada dos veces (677.000) del EFECTIVO. Corregido en producción por API con permiso del usuario: #122 = 317.000 con nota "Ajuste del 9-dic…" y #148 borrado; EFECTIVO 2.184.800 → 2.544.800 (verificado).
+- `GET /api/expenses/fixed`: cada gasto fijo trae `payments` (los pagos del mes, completos, para que el lápiz de la tabla los corrija) y `previous_payment` (el último pago del mes anterior; enero mira a diciembre del año anterior) para el aviso de "Registrar pago". Sin cambios de base de datos.
+- Prueba `test_gasto_fijo_trae_pagos_del_mes_y_el_del_mes_anterior`. 434/434 pruebas (PC de la entidad, sin parche).
+
 ## [2026-12-05] - Préstamos: anotaciones de la tarjeta y nota de los pagos
 
 Pedido del usuario: un solo recuadro de anotaciones unido a la tarjeta de don Miguel (y de cualquier tarjeta de préstamos) para ir escribiendo lo que se paga.

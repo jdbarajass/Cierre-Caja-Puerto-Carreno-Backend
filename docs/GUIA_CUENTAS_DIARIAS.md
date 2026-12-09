@@ -26,7 +26,7 @@ Los cambios ya están guardados en tu computador ("commit"). Falta **subirlos a 
 
 ### 2.1 Cuentas → Gastos
 1. Entra a **Gestión → Cuentas → Gastos**.
-2. Toca **"Cargar los gastos fijos del Excel"**. Aparecen arriendo, sueldos, internet, cuotas, ganancias… Revisa los valores y cámbialos con el lápiz si no son los de ahora.
+2. Toca **"Cargar los gastos fijos del Excel"**. Aparecen arriendo, sueldos, internet, cuotas, ganancias… Revisa los valores y cámbialos con **"Ficha"** si no son los de ahora.
 3. Registra los gastos de octubre que ya hiciste (ver la tabla de abajo). **Importante:** primero mira en **Cuentas → Resumen → Movimientos** si esos gastos de QR ya están como "Ajuste manual" (los anotaste a mano). Si están, regístralos con **"No mover cuentas"** para no restarlos dos veces.
 
 | Gasto | Valor | Mes al que corresponde | Categoría | ¿De dónde sale la plata? |
@@ -72,6 +72,8 @@ Los cambios ya están guardados en tu computador ("commit"). Falta **subirlos a 
    - **De la caja del día:** las empleadas la sacaron de la caja ese día, antes de hacer el cierre (sueldo que se pagan ellas, aseo, arriendo pagado de la caja). **No** se vuelve a restar, porque el cierre ya la descontó.
    - **No mover cuentas:** solo para dejarlo anotado (algo viejo o que ya se restó a mano).
 4. **Mes al que corresponde:** si pagas en octubre algo de septiembre (internet, cuota), elige septiembre. Sirve para saber la ganancia real de cada mes.
+   - **Valores estimados (luz, agua…):** si anotas un valor estimado y después llega el recibo con otro valor, **no anotes otro pago**: corrige ese mismo con el **lápiz** (en la tabla de movimientos de su mes, o el lápiz al lado del gasto fijo pagado). Las cuentas se ajustan solo por la diferencia (ej. estimado 360.000, recibo 317.000: vuelven 43.000 al efectivo). Si tocas "Registrar pago" el mes siguiente, el formulario te muestra lo que se anotó el mes anterior y un botón para corregir ese pago.
+   - En la tabla de gastos fijos: **lápiz** = corregir el pago anotado; **Ficha** = nombre, valor de referencia y día de pago para los próximos meses (no toca la plata); **Registrar pago** = anotar un pago nuevo.
 5. Si es un **préstamo a una empleada**, elige "Préstamo a empleada" y su nombre: queda solo en Empleadas → Préstamos. Si te lo devuelve, usa **"Registrar entrada" → "Devolución de préstamo"**.
 7. **Notas:** en Resumen cada tarjeta tiene una nota (se guarda al salir del campo) y arriba está la tarjeta **NOTAS IMPORTANTES** para lo urgente. Solo las ve el administrador.
 6. Si es algo que **Carreño paga por Primavera**, elige "Préstamo a otra tienda" → Primavera. Abajo verás cuánto te debe Primavera. Cuando te devuelva, **"Registrar entrada" → "Devolución de otra tienda"**.
