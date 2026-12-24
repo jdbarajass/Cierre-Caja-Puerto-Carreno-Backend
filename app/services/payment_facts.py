@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.models.user import db
 from app.models.month_sheet import PaymentFact
+from app.utils.formatters import normalize_payment_method, safe_number
 
 logger = logging.getLogger(__name__)
 
@@ -172,6 +173,34 @@ def classify_payment(method: str, bank_name: str) -> Tuple[str, bool]:
     if method == 'transfer':
         return 'qr', True
     return 'otro', True
+
+
+TRANSFER_LABELS = {
+    'qr': 'QR', 'nequi': 'Nequi', 'daviplata': 'Daviplata', 'addi': 'Addi', 'bbva': 'BBVA',
+    'sistecredito': 'SisteCrédito', 'bold': 'Bold', 'sin_identificar': 'Sin cuenta identificada',
+}
+
+
+def transfer_breakdown(invoices: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    A qué cuenta entró cada transferencia: [{'key', 'label', 'total'}], solo las
+    que tienen valor y en el orden de TRANSFER_LABELS. Suma lo mismo que
+    'transfer' en AlegraClient.process_invoices. Recibe facturas activas ya
+    pasadas por ensure_invoice_payments. Lo que no trae una cuenta reconocible
+    (sin recibo, o registrado en una caja) va a 'sin_identificar': no se adivina.
+    """
+    totals: Dict[str, float] = {}
+    for inv in invoices or []:
+        for p in inv.get('payments') or []:
+            if normalize_payment_method(p.get('paymentMethod') or '') != 'transfer':
+                continue
+            bank = p.get('bankAccount') or ''
+            name = bank.get('name') if isinstance(bank, dict) else bank
+            medio, review = classify_payment('transfer', name)
+            key = medio if medio in TRANSFER_LABELS and not review else 'sin_identificar'
+            totals[key] = totals.get(key, 0) + safe_number(p.get('amount', 0))
+    return [{'key': k, 'label': label, 'total': int(totals[k])}
+            for k, label in TRANSFER_LABELS.items() if totals.get(k)]
 
 
 def _parse_date(value) -> Optional[date]:

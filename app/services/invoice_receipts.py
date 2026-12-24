@@ -11,7 +11,9 @@ $260.000.
 
 Cada recibo (`/payments`, tipo in) sí trae la división: su paymentMethod y
 `invoices[]` con el monto aplicado a cada factura. Aquí se arma, para un día,
-{id de factura: [{amount, paymentMethod}]} con los recibos de esa factura.
+{id de factura: [{amount, paymentMethod, bankAccount}]} con los recibos de esa
+factura. `bankAccount` es el nombre de la cuenta (QR, NEQUI, ADDI...): lo único
+que separa las transferencias, porque la factura solo dice DEBIT_TRANSFER.
 
 - Los recibos se recorren del más nuevo al más viejo hasta pasar el día pedido
   (hoy = 1 página). Un recibo nunca tiene fecha anterior a su factura, así que
@@ -77,7 +79,7 @@ def receipts_by_invoice_for_date(
     today: str,
 ) -> Optional[Dict[str, List[Dict]]]:
     """
-    {id de factura (str): [{'amount', 'paymentMethod'}]} de las facturas con
+    {id de factura (str): [{'amount', 'paymentMethod', 'bankAccount'}]} de las facturas con
     fecha `day`, según los recibos de Alegra. None = no se pudo saber.
     `fetch_page(start, limit)` devuelve una página de /payments (tipo in) del
     más nuevo al más viejo y lanza excepción si falla.
@@ -111,6 +113,8 @@ def receipts_by_invoice_for_date(
                     if (receipt.get('type') or 'in') != 'in':
                         continue
                     method = receipt.get('paymentMethod') or ''
+                    bank = receipt.get('bankAccount') or {}
+                    bank_name = (bank.get('name') if isinstance(bank, dict) else str(bank)) or ''
                     pdate = _day(receipt.get('date'))
                     for inv in receipt.get('invoices') or []:
                         if not isinstance(inv, dict) or inv.get('id') in (None, ''):
@@ -125,7 +129,7 @@ def receipts_by_invoice_for_date(
                         if amount <= 0:
                             continue
                         by_date.setdefault(inv_date, {}).setdefault(str(inv['id']), []).append(
-                            {'amount': amount, 'paymentMethod': method})
+                            {'amount': amount, 'paymentMethod': method, 'bankAccount': bank_name})
                 dates = [d for d in (_day(r.get('date')) for r in page if isinstance(r, dict)) if d]
                 if len(page) < RECEIPTS_PAGE_SIZE or (dates and max(dates) < target):
                     reached = True   # no hay más recibos o ya todos son de antes del día

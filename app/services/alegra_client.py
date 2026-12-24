@@ -464,7 +464,7 @@ class AlegraClient:
         invoices = self.get_invoices_by_date(date)
         process_result = self.process_invoices(invoices)
 
-        return self.build_alegra_response(
+        response = self.build_alegra_response(
             totals=process_result['totals'],
             date=date,
             username=self.username,
@@ -472,6 +472,11 @@ class AlegraClient:
             processed_count=process_result['processed_count'],
             total_invoices=process_result['total_invoices']
         )
+        # Transferencias por cuenta (QR, Nequi, Addi...): para el aviso del cierre
+        from app.services.payment_facts import transfer_breakdown
+        response['transfer_breakdown'] = transfer_breakdown(
+            filter_voided_invoices(invoices)['active_invoices'])
+        return response
 
     def get_invoices_by_date_range(
         self,

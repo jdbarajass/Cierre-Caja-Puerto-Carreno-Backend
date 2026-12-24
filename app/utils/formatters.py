@@ -130,6 +130,7 @@ def ensure_invoice_payments(invoices, receipts_by_invoice=None):
             payments = [{
                 'amount': float(r['amount']),
                 'paymentMethod': r.get('paymentMethod') or form_method,
+                'bankAccount': r.get('bankAccount') or '',
                 'date': inv.get('date'),
                 'synthesized': True,
                 'source': 'receipts',

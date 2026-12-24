@@ -136,8 +136,8 @@ def test_recorrido_de_recibos_para_y_guarda_cache():
     calls = []
     many = RECEIPTS_NOV + [_rc(str(9000 - i), '2026-11-13', 'cash', str(i), 1000) for i in range(60)]
     got = receipts_by_invoice_for_date(_pager(many, calls), 'carreno', '2026-11-14', '2026-11-16')
-    assert got == {'13437': [{'amount': 110200, 'paymentMethod': 'transfer'}],
-                   '13435': [{'amount': 119900, 'paymentMethod': 'cash'}]}
+    assert got == {'13437': [{'amount': 110200, 'paymentMethod': 'transfer', 'bankAccount': 'Efectivo POS'}],
+                   '13435': [{'amount': 119900, 'paymentMethod': 'cash', 'bankAccount': 'Efectivo POS'}]}
     assert calls == [0, 30]                     # la 2a pagina ya es toda del 13: para ahi
     # El 15 quedo completo en el mismo recorrido: no vuelve a pedir nada
     calls.clear()

@@ -2,6 +2,13 @@
 
 ---
 
+## [2026-12-24] Preconsulta: transferencias separadas por cuenta (QR, Nequi, Addi...)
+
+- Pregunta del usuario: el Reporte diario de Alegra junta QR, Nequi y Addi en "Transferencia". Verificado en Alegra (Carreño, solo lectura): la factura solo dice `paymentForm: DEBIT_TRANSFER` en los tres casos, pero el recibo (`/payments`) trae la cuenta en `bankAccount` (QR, NEQUI, ADDI). Las observaciones no sirven para separar: "nequi luz", "neq luz", "nous" o vacías.
+- `invoice_receipts` conserva `bankAccount`; `payment_facts.transfer_breakdown` suma las transferencias por cuenta con la misma regla de Cuentas → Mes (`classify_payment`). `GET /api/preconsulta` trae `totales.transferencia.detalle` (`[{key, label, total, formatted}]`). Los totales y la validación del cierre no cambian.
+- Aviso por cuenta al enviar el cierre: `validation.transferencias_por_cuenta` (`comparar_transferencias_por_cuenta` en `cash_calculator.py`) compara QR, Nequi, Daviplata y Addi con los recibos (`transfer_breakdown` de `get_sales_summary`). Antes solo se comparaba la suma y una venta de Nequi escrita en QR salía exitosa. Es solo aviso: no cambia `validation_status` ni la sincronización. Lo que Alegra deja sin cuenta (en Primavera, los pagos combinados quedan en "Caja general") no dispara el aviso.
+- Sin recibo (más de 62 días atrás o si falla Alegra) o registrada en una caja: "Sin cuenta identificada", no se adivina.
+
 ## [2026-12-09] Préstamos: seguro aparte del interés
 
 - Revisión de los préstamos de don Miguel con el usuario (pantallazos de la app del BBVA). El 20M es en realidad de $20.238.000 (20M + Fondo de Garantías), 21,2 % E.A. = 1,6152 % al mes, 60 meses, cuota $553.280,51 que trae $24.032,63 de seguro de vida. El 37M es de una cooperativa (sin app): 1,1 % al mes a 60 meses (estaba a 72 y 1,91 % estimado); con cuota pagada de $951.000 la parte que no es cuota francesa ($845.657) se toma como seguro/otros cobros: $105.343 (ESTIMADO).

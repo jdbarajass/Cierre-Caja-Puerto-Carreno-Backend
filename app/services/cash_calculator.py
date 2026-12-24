@@ -586,6 +586,42 @@ def calcular_totales_metodos_pago(metodos_pago, excedentes_procesados=None):
     return resultado
 
 
+def comparar_transferencias_por_cuenta(detalle_alegra, metodos_pago_calculados):
+    """
+    Compara cuenta por cuenta lo registrado con lo que dice Alegra. La validación
+    del cierre solo mira la SUMA de transferencias: si algo que entró por Nequi se
+    escribe en QR, el cierre sale exitoso y la plata queda en la cuenta equivocada.
+
+    `detalle_alegra` = payment_facts.transfer_breakdown. Lo que Alegra no ubica en
+    una de estas cuentas (los pagos combinados suelen quedar en "Caja general")
+    puede ser de cualquiera: sirve para explicar lo que sobra, nunca lo que falta.
+    Es un aviso: NO cambia validation_status ni impide pasar el cierre a Cuentas.
+    """
+    campos = (('qr', 'QR', 'qr_julieth'), ('nequi', 'Nequi', 'nequi_luz_helena'),
+              ('daviplata', 'Daviplata', 'daviplata_jose'), ('addi', 'Addi', 'addi_datafono'))
+    alegra = {d['key']: d['total'] for d in detalle_alegra or []}
+    sin_cuenta = sum(alegra.values()) - sum(alegra.get(key, 0) for key, _, _ in campos)
+
+    cuentas = []
+    for key, label, campo in campos:
+        registrado = int(metodos_pago_calculados.get(campo, 0) or 0)
+        diferencia = registrado - alegra.get(key, 0)
+        cuentas.append({
+            "key": key, "label": label,
+            "alegra": alegra.get(key, 0), "alegra_formatted": format_cop(alegra.get(key, 0)),
+            "registrado": registrado, "registrado_formatted": format_cop(registrado),
+            "diferencia": diferencia, "coincide": abs(diferencia) < 100,
+        })
+    falta = any(c["diferencia"] <= -100 for c in cuentas)
+    sobra = sum(c["diferencia"] for c in cuentas if c["diferencia"] > 0)
+    return {
+        "avisar": falta or sobra - sin_cuenta >= 100,
+        "cuentas": cuentas,
+        "sin_cuenta": sin_cuenta,
+        "sin_cuenta_formatted": format_cop(sin_cuenta),
+    }
+
+
 def validar_cierre(datos_alegra, metodos_pago_calculados, cash_result=None, excedentes_procesados=None, gastos_operativos=0, prestamos=0, desfases_procesados=None):
     """
     Valida si el cierre es exitoso comparando Alegra con lo registrado.
@@ -894,8 +930,19 @@ def validar_cierre(datos_alegra, metodos_pago_calculados, cash_result=None, exce
         for mensaje in mensajes:
             logger.info(f"    {mensaje}")
 
+    # Aviso por cuenta (QR / Nequi / Daviplata / Addi): no afecta el estado del cierre
+    transferencias_por_cuenta = None
+    if datos_alegra.get("transfer_breakdown") is not None:
+        transferencias_por_cuenta = comparar_transferencias_por_cuenta(
+            datos_alegra["transfer_breakdown"], metodos_pago_calculados)
+        if transferencias_por_cuenta["avisar"]:
+            logger.warning("Transferencias por cuenta no coinciden: " + ", ".join(
+                f"{c['label']} Alegra {c['alegra_formatted']} / registrado {c['registrado_formatted']}"
+                for c in transferencias_por_cuenta["cuentas"] if not c["coincide"]))
+
     return {
         "cierre_validado": cierre_validado,
+        "transferencias_por_cuenta": transferencias_por_cuenta,
         "validation_status": validation_status,
         "diferencias": diferencias,
         "mensaje_validacion": mensaje_validacion,

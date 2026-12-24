@@ -1029,7 +1029,8 @@ def preconsulta_alegra():
         JSON con:
         - factura_inicial: Número de la primera factura del día
         - factura_final: Número de la última factura del día
-        - totales por método de pago (efectivo, tarjeta crédito, débito, transferencia)
+        - totales por método de pago (efectivo, tarjeta crédito, débito, transferencia;
+          transferencia.detalle = cuánto entró a cada cuenta: QR, Nequi, Addi...)
         - total de ventas
     """
     # Manejar preflight CORS
@@ -1136,6 +1137,12 @@ def preconsulta_alegra():
         factura_principal_inicial = facturas_principales_sorted[0] if facturas_principales_sorted else None
         factura_principal_final = facturas_principales_sorted[-1] if facturas_principales_sorted else None
 
+        # Transferencias por cuenta (QR, Nequi, Addi...): sale de los recibos de Alegra
+        from app.services.payment_facts import transfer_breakdown
+        detalle_transferencia = [
+            {**d, 'formatted': format_cop(d['total'])} for d in transfer_breakdown(active_invoices)
+        ]
+
         # Calcular total de ventas
         total_ventas = sum(totals.values())
 
@@ -1169,7 +1176,8 @@ def preconsulta_alegra():
                 },
                 'transferencia': {
                     'total': int(totals.get('transfer', 0)),
-                    'formatted': format_cop(totals.get('transfer', 0))
+                    'formatted': format_cop(totals.get('transfer', 0)),
+                    'detalle': detalle_transferencia
                 }
             },
             'total_ventas': {
