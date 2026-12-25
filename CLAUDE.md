@@ -40,7 +40,7 @@ API Flask del sistema de cierre de caja KOAJ (Render, Postgres). Ver `README.md`
 
 ## Pagos de las facturas (Alegra sin `payments` desde 2026-11-09)
 - /invoices ya no trae `payments`: `ensure_invoice_payments` (`app/utils/formatters.py`) los arma con los recibos de `/payments` (`app/services/invoice_receipts.py`, división real de los pagos mixtos) y, si no hay recibos, con `paymentForm` (la factura completa en un medio). Cualquier código nuevo que baje facturas de Alegra y sume por medio debe pasar por ahí. Caso real: KPC4934 del 15-nov (efectivo 60.100 + QR 110.000).
-- QR, Nequi y Addi son todas `transfer`: solo las separa la cuenta del recibo (`bankAccount`), nunca las observaciones. `payment_facts.transfer_breakdown` (preconsulta y aviso por cuenta del cierre, que nunca bloquea) y `classify_payment` (Cuentas → Mes).
+- QR, Nequi y Addi son todas `transfer`: solo las separa la cuenta del recibo (`bankAccount`), nunca las observaciones. `payment_facts.transfer_breakdown` (preconsulta y aviso por cuenta del cierre, que nunca bloquea; la misma regla está en `src/utils/transferSplit.js` del frontend: cambiar las dos) y `classify_payment` (Cuentas → Mes).
 
 ## Corrección de cierres por el admin (2026-11-09)
 - `app/services/closing_corrections.py`, `app/routes/closing_corrections.py`, `tests/test_closing_corrections.py`. Cierre no exitoso por un error que se queda en Alegra → el admin pone la venta real por medio (debe sumar el total de Alegra del día), queda `validation_status='corrected'` (`can_sync`), correcciones de medio en Cuentas → Mes y rastro en `correction_log`. El aviso rojo de Cierre de Caja sale de `pending-dates.unsuccessful_closings`.
