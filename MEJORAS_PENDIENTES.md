@@ -54,7 +54,7 @@ Lista de mejoras identificadas en la auditoría técnica del 2026-08-19 que **no
 - Alternativas a evaluar: paralelizar las páginas con `concurrent.futures`/`asyncio` (cuidado con el rate limit de Alegra, que es la razón por la que ya se usa `page_size=200` en vez de un límite mayor — ver comentario "para evitar error 503" en el código), o cachear el resultado completo por `to_date` con el mismo `ttl_cache.py` que ya existe para `alegra_client.py` (el inventario de un día pasado no cambia).
 
 **Efectos de hacer este cambio:**
-- Mientras esta consulta está en curso (con solo `--workers 2` en el Procfile), el resto del sistema (cierres de caja, login) queda con un solo worker libre para atender a todos los demás usuarios — en horario de tienda esto podría notarse
+- (Resuelto el 2026-12-25 con 4 hilos por proceso, `gunicorn.conf.py`; la consulta en sí sigue lenta.) Mientras esta consulta está en curso (con solo `--workers 2` en el Procfile), el resto del sistema (cierres de caja, login) queda con un solo worker libre para atender a todos los demás usuarios — en horario de tienda esto podría notarse
 - Cualquier paralelización debe respetar el límite de tasa de Alegra (ya causó errores 503 antes con páginas más grandes)
 
 **Beneficios:**

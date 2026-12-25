@@ -2,6 +2,13 @@
 
 ---
 
+## [2026-12-25] Servidor: 8 consultas a la vez y saldos protegidos
+
+- Problema (24-dic): con 2 procesos de un solo hilo, dos estadísticas lentas (esperando a Alegra) dejaban sin servicio al login y al cierre; la plataforma estuvo unos minutos sin responder.
+- `gunicorn.conf.py` (nuevo): 4 hilos por proceso. Gunicorn lo carga solo desde la carpeta del proyecto, así que vale para el Procfile, el Dockerfile o el Start Command de Render (que no necesariamente usa el Procfile: se había visto un corte a los 120 s). `gunicorn_worker.py`: un proceso con sus 4 hilos ocupados no recibe más consultas, las toma el otro (se probó `worker_connections` = hilos y dejaba consultas atascadas). `GUNICORN_THREADS=1` (variable de entorno) vuelve al comportamiento anterior. Con hilos, `--timeout` ya no corta una consulta lenta: solo reinicia un proceso colgado.
+- Saldos con registros simultáneos (error anterior a este cambio, reproducido también con 1 hilo): gastos y recompras bloqueaban las cuentas pero usaban el saldo leído antes del bloqueo, y la sincronización del cierre no las bloqueaba; dos registros en el mismo instante podían dejar el saldo distinto a la suma de sus movimientos. Ahora toda lectura para cambiar el saldo usa `populate_existing().with_for_update()`.
+- Verificado en Docker (Linux, Postgres 15, Alegra simulado, 512 MB): con 4 consultas lentas de 12 s abiertas, login y cuentas pasaron de 10-11 s a menos de 0,4 s; con 6 consultas lentas y 100 rápidas, ninguna rápida pasó de 1 s (con el `gthread` normal, 39). 144 registros con 16 a la vez: antes descuadraba, ahora saldo = movimientos y ningún cierre pasa dos veces; 200 consultas alternando tiendas sin mezclar datos. Pruebas: `tests/test_concurrency.py`.
+
 ## [2026-12-24] Preconsulta: transferencias separadas por cuenta (QR, Nequi, Addi...)
 
 - Pregunta del usuario: el Reporte diario de Alegra junta QR, Nequi y Addi en "Transferencia". Verificado en Alegra (Carreño, solo lectura): la factura solo dice `paymentForm: DEBIT_TRANSFER` en los tres casos, pero el recibo (`/payments`) trae la cuenta en `bankAccount` (QR, NEQUI, ADDI). Las observaciones no sirven para separar: "nequi luz", "neq luz", "nous" o vacías.

@@ -88,7 +88,7 @@ def _sync_entry_account_movements(entry, is_delete=False):
     locked_by_id = {}
     if all_ids:
         locked_by_id = {a.id: a for a in Account.query.filter(Account.id.in_(all_ids))
-                         .with_for_update().order_by(Account.id.asc()).all()}
+                         .populate_existing().with_for_update().order_by(Account.id.asc()).all()}
 
     for m in existing:
         account = locked_by_id.get(m.account_id)

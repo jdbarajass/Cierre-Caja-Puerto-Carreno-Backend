@@ -260,7 +260,7 @@ def _sync_expense_account_movements(expense, is_delete=False):
     locked = {}
     if all_ids:
         locked = {a.id: a for a in Account.query.filter(Account.id.in_(all_ids))
-                  .with_for_update().order_by(Account.id.asc()).all()}
+                  .populate_existing().with_for_update().order_by(Account.id.asc()).all()}
 
     for mv in existing:
         account = locked.get(mv.account_id)

@@ -201,7 +201,7 @@ def start_card_arrivals():
             _sync_expense_account_movements(commission)
 
         account = (Account.for_store(store).filter_by(payment_key=card_arrivals.ACCOUNT_KEY)
-                   .with_for_update().first())
+                   .populate_existing().with_for_update().first())
         if not account:
             db.session.rollback()
             return jsonify({'success': False, 'message': 'Esta tienda no tiene la cuenta ADDI + DATÁFONO'}), 404
@@ -311,7 +311,7 @@ def manual_adjustment():
         # Bloquea la fila para que un ajuste y una transferencia concurrentes
         # sobre la misma cuenta no lean el mismo balance antes de que ninguno
         # de los dos haga commit (evita corromper el saldo).
-        account = Account.for_current_store().filter(Account.id == account_id).with_for_update().first()
+        account = Account.for_current_store().filter(Account.id == account_id).populate_existing().with_for_update().first()
         if not account:
             return jsonify({'success': False, 'message': 'Cuenta no encontrada'}), 404
 
@@ -444,7 +444,7 @@ def transfer():
         first_id, second_id = sorted([int(from_account_id), int(to_account_id)])
         locked_by_id = {
             a.id: a for a in Account.for_current_store().filter(Account.id.in_([first_id, second_id]))
-            .with_for_update().order_by(Account.id.asc()).all()
+            .populate_existing().with_for_update().order_by(Account.id.asc()).all()
         }
         from_account = locked_by_id.get(int(from_account_id))
         to_account = locked_by_id.get(int(to_account_id))
@@ -679,10 +679,12 @@ def _claim_and_credit_closing(closing, user_id):
         ('addi_datafono', 0 if card_arrivals.is_active(closing.store_code) else closing.addi_datafono),
     ]
 
-    # Solo las cuentas de la tienda del cierre
+    # Solo las cuentas de la tienda del cierre, bloqueadas y con el saldo recién
+    # leído (populate_existing): sin esto, un gasto o ajuste guardado en el mismo
+    # instante se perdía del saldo (tests/test_concurrency.py).
     accounts_by_key = {a.payment_key: a for a in Account.for_store(closing.store_code).filter(
         Account.payment_key.in_([k for k, _ in credit_map])
-    ).all()}
+    ).populate_existing().with_for_update().order_by(Account.id.asc()).all()}
 
     credited = []
     movements = [(key, amount, 'cash_closing', f'Cierre de caja {date_str}') for key, amount in credit_map]

@@ -4,6 +4,7 @@ API Flask del sistema de cierre de caja KOAJ (Render, Postgres). Ver `README.md`
 
 ## Despliegue y reglas
 - Render **no** despliega solo: después de cada push hay que hacer **Manual Deploy**. Las tablas nuevas las crea `db.create_all()` al arrancar; las migraciones de columnas viven en `app/__init__.py`.
+- **Varias consultas a la vez** (`gunicorn.conf.py`: 2 procesos × 4 hilos, se carga con cualquier comando de arranque): nada de estado global sin candado, y todo cambio de `Account.balance` lee la cuenta con `populate_existing().with_for_update()` (ordenado por id si son varias).
 - El repo es **público**: nunca escribir contraseñas, tokens ni cadenas de conexión en código ni documentación (variables de entorno, ver `.env.example`; los scripts las piden por consola).
 - `tests/` solo tiene tests automáticos sin red. Los scripts que llaman a un servidor real van en `scripts/manual/` (no se llaman `test_*.py`). El `.gitignore` ignora `test_*.py`: los tests nuevos se agregan con `git add -f`.
 - **Hora Colombia**: Render corre en UTC. Para "hoy" o "ahora" usar siempre `get_colombia_now()` (`app/utils/timezone.py`), nunca `datetime.now()`, `date.today()` ni `utcnow().date()` (después de las 7 pm ya serían "mañana"). `created_at` se guarda en UTC sin zona.

@@ -137,7 +137,7 @@ def credit_arrivals(store: str, today: date) -> Dict[str, Any]:
     if start is None:
         return {'active': False}
     account = (Account.for_store(store).filter_by(payment_key=ACCOUNT_KEY)
-               .with_for_update().first())
+               .populate_existing().with_for_update().first())
     if account is None:
         return {'active': True, 'changed': 0}
     cutoff = arrival_cutoff(today)
