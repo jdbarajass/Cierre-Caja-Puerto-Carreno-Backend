@@ -726,7 +726,12 @@ def get_monthly_sales():
         # Obtener resumen de ventas mensuales (2025: con la anulación masiva de
         # POS como venta, ver docs/PLAN_RECONSTRUCCION_2025.md)
         from app.services.history_2025 import revive_for_current_store
-        invoices = revive_for_current_store(alegra_client.get_all_invoices_in_range(start_date, end_date))
+        # Días cerrados desde la copia propia y el resto desde Alegra (app/services/comparison_sales.py)
+        from datetime import datetime
+        from app.services.comparison_sales import invoices_in_range
+        invoices = revive_for_current_store(invoices_in_range(
+            alegra_client, get_current_store(), datetime.strptime(start_date, '%Y-%m-%d').date(),
+            datetime.strptime(end_date, '%Y-%m-%d').date(), colombia_now.date()))
         sales_summary = alegra_client.build_sales_summary(invoices, start_date, end_date)
 
         # Agregar campos de éxito y timestamp

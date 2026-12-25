@@ -26,7 +26,7 @@ API Flask del sistema de cierre de caja KOAJ (Render, Postgres). Ver `README.md`
 - **Día y hora** (Fase D2): `app/services/sales_patterns.py`, `app/routes/sales_patterns.py`; usa `invoice_facts.hour`. `invoice_sync_days.fact_version` < `FACT_VERSION` = el día se recarga en las tandas (subir la versión cuando se agregue un dato nuevo a la copia).
 - **Metas por vendedora** (Fase D3): `app/services/seller_goals.py`, `app/routes/seller_goals.py`, modelo `SellerGoal` (solo ajustes del admin). Automática = mismo mes del año anterior +15 % repartida por los 3 meses anteriores. Distinta de la meta del cierre de caja (+25 %).
 - **Alertas diarias** (Fase D4): `app/services/daily_alerts.py`, `app/routes/daily_alerts.py`, modelo `DailyAlert`; las calcula el cron de las 9 pm (paso "Calcular alertas del día") y se ven en el Dashboard del admin.
-- **Comparativo de tiendas** (`app/services/comparison_sales.py`, 2026-12-25): días cerrados desde la copia (`InvoiceFact` + `PaymentFact`), solo si los recibos de cada factura suman lo pagado; el resto en vivo. `stored_days` usa base de datos (hilo del request); `sales_invoices` corre en hilos.
+- **Comparativo de tiendas y Ventas Mensuales** (`app/services/comparison_sales.py`, 2026-12-25): días cerrados desde la copia (`InvoiceFact` + `PaymentFact`), solo si los recibos de cada factura suman lo pagado; el resto en vivo. `stored_days` usa base de datos (hilo del request); `sales_invoices` corre en hilos.
 - Al simular Alegra en tests, copiar el formato **real de /api/v1** (no el del conector MCP / reports-api v2): ese error dejó los montos en $0 en producción.
 
 ## Cuentas diarias (reemplazo del Excel KOAJ_CARRENO2026.xlsx)

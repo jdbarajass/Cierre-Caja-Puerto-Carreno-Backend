@@ -1,5 +1,5 @@
 """
-Facturas para el Comparativo de tiendas: los días cerrados salen de la copia
+Facturas para el Comparativo de tiendas y Ventas Mensuales: los días cerrados salen de la copia
 propia (InvoiceFact + PaymentFact) y solo el resto se le pide a Alegra.
 
 Antes se bajaban de Alegra todas las facturas del rango, día por día: el mes
@@ -75,8 +75,30 @@ def stored_days(store: str, start: date, end: date, today: date) -> Dict[date, D
         days[f.date]['invoices'].append({
             'id': f.alegra_id, 'date': f.date.isoformat(), 'total': f.total,
             'status': 'void' if f.voided else 'closed', 'payments': paid,
+            # Para el detalle de anuladas de Ventas Mensuales
+            'numberTemplate': {'fullNumber': f.number or 'N/A'}, 'client': {'name': f.client_name or 'Desconocido'},
         })
     return {d: v for d, v in days.items() if len(v['invoices']) == v['count']}
+
+
+def invoices_in_range(client, store: str, start: date, end: date, today: date) -> List[Dict[str, Any]]:
+    """
+    Todo junto para un request de UNA tienda (Ventas Mensuales). Los días que
+    Alegra no entregó salen en el header X-Alegra-Failed-Days, como siempre.
+    Si la copia falla, se le pide todo a Alegra.
+    """
+    from app.models.user import db
+    from app.services.alegra_client import _report_failed_days
+    try:
+        stored = stored_days(store, start, end, today)
+    except Exception as e:  # noqa: BLE001
+        db.session.rollback()
+        logger.warning(f'Copia de facturas de {store}, se usa Alegra: {e}')
+        stored = {}
+    sales = sales_invoices(client, start, end, stored)
+    if sales['failed_days']:
+        _report_failed_days(sales['failed_days'])
+    return sales['invoices']
 
 
 def _segments(days: List[date]) -> List[Tuple[date, date]]:

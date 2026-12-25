@@ -72,6 +72,7 @@ def alegra(monkeypatch):
     monkeypatch.setattr(AlegraClient, 'count_invoices', lambda self, day: fake.count(day))
     monkeypatch.setattr(AlegraClient, 'get_payments_page', lambda self, start, limit=30: fake.receipts[start:start + limit])
     monkeypatch.setattr('app.routes.stores.get_colombia_now', lambda: datetime(2026, 12, 25, 15, 0))
+    monkeypatch.setattr('app.routes.cash_closing.get_colombia_now', lambda: datetime(2026, 12, 25, 15, 0))
     return fake
 
 
@@ -159,3 +160,47 @@ def test_si_alegra_falla_solo_falta_ese_dia(app, client, alegra):
     assert sales['available'] is True and sales['failed_days'] == ['2026-12-25'] and sales['total'] == 420_100
     # Si lo único pedido es ese día, la tienda queda no disponible (como siempre)
     assert _sales(app, client, '/api/stores/comparison?start_date=2026-12-25&end_date=2026-12-25')['available'] is False
+
+
+# ─── Ventas Mensuales (GET /api/monthly_sales) ───────────────────────────────
+
+def _monthly(app, client, start='2026-12-22', end='2026-12-25'):
+    from app.services.jwt_service import JWTService
+    with app.app_context():
+        token = JWTService.generate_token(1, 'admin@test.com', 'admin', None)
+    res = client.get(f'/api/monthly_sales?start_date={start}&end_date={end}',
+                     headers={'Authorization': f'Bearer {token}'})
+    data = res.get_json()
+    data.pop('server_timestamp', None)
+    return res, data
+
+
+def test_ventas_mensuales_igual_que_alegra_con_detalle_de_anuladas(app, client, alegra):
+    alegra.days['2026-12-22'][2]['client']['name'] = 'CLIENTE ANULADA'
+    _, live = _monthly(app, client)
+    _load(app, alegra)
+    _, copy = _monthly(app, client)
+    assert alegra.fetched == ['2026-12-25']
+    assert copy == live
+    assert copy['total_vendido']['total'] == 450_100
+    row = copy['voided_invoices']['voided_summary'][0]
+    assert (row['number'], row['client_name'], row['total']) == ('KPC3', 'CLIENTE ANULADA', 999_999)
+
+
+def test_ventas_mensuales_avisa_el_dia_que_alegra_no_entrego(app, client, alegra):
+    _load(app, alegra)
+    alegra.fail = {'2026-12-25'}
+    res, data = _monthly(app, client)
+    assert res.status_code == 200 and data['total_vendido']['total'] == 420_100
+    assert res.headers['X-Alegra-Failed-Days'] == '2026-12-25'
+    # Si solo se pidió ese día, el error de siempre
+    assert _monthly(app, client, '2026-12-25', '2026-12-25')[0].status_code == 502
+
+
+def test_ventas_mensuales_si_la_copia_falla_usa_alegra(app, client, alegra, monkeypatch):
+    _, live = _monthly(app, client)
+    _load(app, alegra)
+    monkeypatch.setattr('app.services.comparison_sales.stored_days',
+                        lambda *a: (_ for _ in ()).throw(RuntimeError('base caída')))
+    _, data = _monthly(app, client)
+    assert data == live and len(alegra.fetched) == 4

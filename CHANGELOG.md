@@ -2,6 +2,13 @@
 
 ---
 
+## [2026-12-25] Ventas Mensuales con la copia de facturas
+
+- Problema: `GET /api/monthly_sales` pedía todo a Alegra; en producción un solo día (27-nov) o 4 días de diciembre no respondían en 100 s.
+- Usa el mismo mecanismo del Comparativo (`comparison_sales.invoices_in_range`): días cerrados desde la copia, el resto en vivo. La respuesta no cambia (incluye el detalle de anuladas).
+- `GET /api/sales_comparison_yoy` (metas de Totales) sigue pidiendo todo a Alegra.
+- Pruebas en `tests/test_comparativo_copia.py`.
+
 ## [2026-12-25] Comparativo de tiendas con la copia de facturas
 
 - Problema: el Comparativo bajaba de Alegra todas las facturas del rango, día por día; con el mes completo pasó de 170 s (la pantalla se rinde a los 180).
