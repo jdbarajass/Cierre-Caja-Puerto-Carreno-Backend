@@ -2,6 +2,14 @@
 
 ---
 
+## [2026-12-25] Comparativo de tiendas con la copia de facturas
+
+- Problema: el Comparativo bajaba de Alegra todas las facturas del rango, día por día; con el mes completo pasó de 170 s (la pantalla se rinde a los 180).
+- `app/services/comparison_sales.py`: los días cerrados salen de `InvoiceFact` + `PaymentFact` y solo el resto se pide a Alegra. Un día se toma de la copia si se cargó después de cerrar la tienda y los recibos de cada factura activa suman lo pagado; si se cargó la misma noche, se confirma el número de facturas con Alegra (`AlegraClient.count_invoices`). Si algo no cumple, ese día va en vivo. Mismo cálculo de siempre (`build_sales_summary`); la respuesta trae además `copy_days`.
+- Antes de septiembre de 2026 no hay recibos guardados: esos días siguen en vivo.
+- Límite: una factura anulada en Alegra más de 3 días después sigue contando hasta recargar su día (igual que Clientes, Prendas y Metas).
+- Verificado con datos reales del 1 al 24-dic (copia vs. Alegra): Carreño $99.860.980 y Primavera $53.732.965, iguales al peso. Pruebas: `tests/test_comparativo_copia.py`.
+
 ## [2026-12-25] Servidor: 8 consultas a la vez y saldos protegidos
 
 - Problema (24-dic): con 2 procesos de un solo hilo, dos estadísticas lentas (esperando a Alegra) dejaban sin servicio al login y al cierre; la plataforma estuvo unos minutos sin responder.

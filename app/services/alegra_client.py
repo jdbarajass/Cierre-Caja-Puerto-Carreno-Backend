@@ -323,6 +323,13 @@ class AlegraClient:
                 details={'error': str(e)}
             )
 
+    def count_invoices(self, date: str) -> Optional[int]:
+        """Cuántas facturas tiene Alegra ese día (anuladas incluidas), sin bajarlas. None si no lo dice."""
+        data = self._get_json(f"{self.base_url}/invoices",
+                              {"date": date, "start": 0, "limit": 1, "metadata": "true"}, 'el número de facturas')
+        total = (data.get("metadata") or {}).get("total") if isinstance(data, dict) else None
+        return int(total) if total is not None else None
+
     def process_invoices(self, invoices: List[Dict]) -> Dict:
         """
         Procesa facturas y suma totales por método de pago

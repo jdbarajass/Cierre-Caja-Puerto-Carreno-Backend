@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from flask import Blueprint, jsonify, request
 
 from app.middlewares.auth import token_required, role_required, get_current_user
+from app.models.user import db
 from app.stores import STORES, get_alegra_client, get_current_store, get_store_info, stores_for_user
 from app.utils.formatters import filter_voided_invoices, safe_number
 from app.utils.timezone import get_colombia_now
@@ -19,8 +20,9 @@ logger = logging.getLogger(__name__)
 
 bp = Blueprint('stores', __name__)
 
-# Cada día del rango es una consulta a Alegra por tienda: se limita el rango
-# para no dejar al backend (Render free) minutos consultando.
+# Los días que no están en la copia (app/services/comparison_sales.py) son una
+# consulta a Alegra por tienda: se limita el rango para no dejar al backend
+# (Render free) minutos consultando.
 MAX_COMPARISON_DAYS = 92
 
 
@@ -58,17 +60,21 @@ def _parse_range():
     return start, end
 
 
-def _sales_metrics(client, start, end, mass_ids=None):
+def _sales_metrics(client, start, end, mass_ids=None, stored=None):
     """
     Ventas de UNA tienda en el rango (corre en un hilo aparte: solo usa el
     cliente de Alegra, nada de base de datos ni del contexto de Flask).
     Usa build_sales_summary: exactamente el mismo cálculo que Ventas Mensuales.
     `mass_ids`: facturas de la anulación masiva de 2025 que sí fueron venta
     (calculadas antes, en el hilo del request; vacío en 2026).
+    `stored`: días tomados de la copia (comparison_sales.stored_days, también
+    calculados antes); el resto del rango se le pide a Alegra.
     """
+    from app.services.comparison_sales import sales_invoices
     from app.services.history_2025 import revive_with_ids
     start_str, end_str = start.isoformat(), end.isoformat()
-    invoices = revive_with_ids(client.get_all_invoices_in_range(start_str, end_str), mass_ids or set())
+    sales = sales_invoices(client, start, end, stored or {})
+    invoices = revive_with_ids(sales['invoices'], mass_ids or set())
     summary = client.build_sales_summary(invoices, start_str, end_str)
 
     by_day = defaultdict(float)
@@ -89,7 +95,9 @@ def _sales_metrics(client, start, end, mass_ids=None):
         },
         'daily': [{'date': d.isoformat(), 'total': int(by_day.get(d.isoformat(), 0))} for d in days],
         # Días que Alegra no entregó: el total de esta tienda está incompleto
-        'failed_days': list(getattr(client, 'last_failed_days', []) or []),
+        'failed_days': sales['failed_days'],
+        # Días que salieron de la copia guardada (el resto, de Alegra en vivo)
+        'copy_days': sales['copy_days'],
     }
 
 
@@ -205,10 +213,21 @@ def store_comparison():
         except Exception as e:
             logger.warning(f'Comparativo: anulación masiva 2025 de {code}: {e}')
 
+    # Días cerrados: de la copia propia (base de datos: aquí, no en los hilos)
+    from app.services.comparison_sales import stored_days
+    today = get_colombia_now().date()
+    stored = {}
+    for code in clients:
+        try:
+            stored[code] = stored_days(code, start, end, today)
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'Comparativo: copia de facturas de {code}, se usa Alegra: {e}')
+
     # Las consultas a Alegra de cada tienda corren en paralelo.
     if clients:
         with ThreadPoolExecutor(max_workers=len(clients)) as pool:
-            futures = {code: pool.submit(_sales_metrics, client, start, end, mass.get(code))
+            futures = {code: pool.submit(_sales_metrics, client, start, end, mass.get(code), stored.get(code))
                        for code, client in clients.items()}
             for code, future in futures.items():
                 try:
