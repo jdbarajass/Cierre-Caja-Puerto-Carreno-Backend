@@ -336,3 +336,55 @@ def verify_token():
         }), 200
 
     return _verify()
+
+
+@bp.route('/cuentas-unlock', methods=['POST', 'OPTIONS'])
+def unlock_cuentas():
+    """
+    Contraseña de Cuentas para el admin de solo lectura
+    ---
+    tags:
+      - Autenticacion
+    responses:
+      200:
+        description: Pase para el header X-Cuentas-Token
+      400:
+        description: Contraseña incorrecta
+      429:
+        description: Demasiados intentos
+      503:
+        description: Falta configurar la contraseña en el servidor
+    """
+    from app.middlewares.auth import token_required, get_current_user
+    from app.services import cuentas_lock
+
+    @token_required
+    def _unlock():
+        user = get_current_user()
+        # Solo lo usa el de solo lectura: a los demás no les da ni quita nada
+        if not user.get('read_only'):
+            return jsonify({'success': False, 'message': 'Este usuario no usa la contraseña de Cuentas'}), 400
+        if not cuentas_lock.is_configured():
+            return jsonify({
+                'success': False,
+                'message': 'La contraseña de Cuentas todavía no está configurada en el servidor. Avísale al administrador.'
+            }), 503
+        data = request.get_json(silent=True)
+        password = data.get('password') if isinstance(data, dict) else None
+        if not isinstance(password, str) or not password.strip():
+            return jsonify({'success': False, 'message': 'Escribe la contraseña'}), 400
+        status, extra = cuentas_lock.try_password(user, password)
+        if status == 'wait':
+            return jsonify({
+                'success': False,
+                'message': f'Demasiados intentos. Vuelve a intentar en {extra} minuto{"" if extra == 1 else "s"}.'
+            }), 429
+        if status == 'wrong':
+            return jsonify({
+                'success': False,
+                'message': f'Contraseña incorrecta. Te queda{"" if extra == 1 else "n"} {extra} intento{"" if extra == 1 else "s"}.'
+            }), 400
+        logger.info(f"Cuentas: acceso con contraseña - Usuario: {user.get('email')}")
+        return jsonify({'success': True, 'token': cuentas_lock.create_pass(user)}), 200
+
+    return _unlock()

@@ -115,7 +115,8 @@ def create_app(config_class=Config):
                 "X-HTTP-Method-Override",
                 "Accept-Language",
                 "Cache-Control",
-                "X-Store"
+                "X-Store",
+                "X-Cuentas-Token"
             ],
             "expose_headers": [
                 "Content-Type",
@@ -177,7 +178,7 @@ def create_app(config_class=Config):
             response.headers['Access-Control-Allow-Origin'] = origin
             response.headers['Access-Control-Allow-Credentials'] = 'true'
             response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
-            response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, Accept, X-Requested-With, X-HTTP-Method-Override, Accept-Language, Cache-Control, X-Store'
+            response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, Accept, X-Requested-With, X-HTTP-Method-Override, Accept-Language, Cache-Control, X-Store, X-Cuentas-Token'
             response.headers['Access-Control-Expose-Headers'] = 'Content-Type, X-Total-Count, X-Page, X-Per-Page, X-Alegra-Failed-Days'
             response.headers['Access-Control-Max-Age'] = '3600'
 

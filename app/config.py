@@ -88,6 +88,11 @@ class Config:
     MAX_LOGIN_ATTEMPTS = int(os.getenv('MAX_LOGIN_ATTEMPTS', '5'))
     LOCKOUT_TIME_MINUTES = int(os.getenv('LOCKOUT_TIME_MINUTES', '15'))
 
+    # Contraseña de Cuentas para el admin de solo lectura (app/services/cuentas_lock.py).
+    # Vacía = ese usuario no puede abrir Cuentas. CUENTAS_LOCK solo se apaga en pruebas.
+    CUENTAS_PASSWORD = os.getenv('CUENTAS_PASSWORD', '')
+    CUENTAS_LOCK = True
+
     # Token compartido con el workflow de GitHub Actions que dispara la
     # sincronización diaria de Cuentas (POST /api/accounts/sync-daily) a las
     # 10 pm y 5 am Colombia. Si queda vacío, ese endpoint solo acepta JWT de
@@ -177,6 +182,7 @@ class TestingConfig(Config):
     # Las pruebas crean cierres de días pasados y esperan que sigan pendientes
     # hasta llamar sync-daily; tests/test_closing_auto_sync.py lo prende.
     AUTO_SYNC_CLOSINGS = False
+    CUENTAS_LOCK = False  # se prueba en tests/test_cuentas_lock.py
     AUTO_SYNC_BACKGROUND = False
 
 

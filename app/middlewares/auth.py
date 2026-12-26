@@ -22,7 +22,7 @@ def get_current_user():
 STORE_AGNOSTIC_ENDPOINTS = {'auth.verify_token', 'stores.list_user_stores'}
 
 # Admin de solo lectura: además de GET, solo estos endpoints (no guardan nada).
-READ_ONLY_ALLOWED_ENDPOINTS = {'inventory.upload_inventory_file'}
+READ_ONLY_ALLOWED_ENDPOINTS = {'inventory.upload_inventory_file', 'auth.unlock_cuentas'}
 # Lo único que el admin de solo lectura SÍ puede modificar (pedido del usuario,
 # 2026-11-09): Gestión → Ajustes de inventario completo (crear conteo, cambio de
 # prenda y redimir tarjeta regalo, cancelar, aceptar y rechazar).
@@ -50,6 +50,22 @@ def _apply_read_only(user):
         'read_only': True,
         'message': 'Usuario de solo lectura: no puede modificar nada'
     }), 403
+
+
+def _check_cuentas_lock(user):
+    """
+    Datos de Cuentas: el admin de solo lectura necesita la contraseña de
+    Cuentas (app/services/cuentas_lock.py). 423 y no 401/403: con esos dos el
+    frontend cierra la sesión o saca de la página.
+    """
+    from app.services.cuentas_lock import PROTECTED_BLUEPRINTS, is_locked_for
+    if request.blueprint not in PROTECTED_BLUEPRINTS or not is_locked_for(user):
+        return None
+    return jsonify({
+        'success': False,
+        'cuentas_locked': True,
+        'message': 'Escribe la contraseña de Cuentas para ver esta información'
+    }), 423
 
 
 def _check_store_access(user):
@@ -150,6 +166,10 @@ def token_required(f):
             store_error = _check_store_access(g.current_user)
             if store_error:
                 return store_error
+
+            cuentas_error = _check_cuentas_lock(g.current_user)
+            if cuentas_error:
+                return cuentas_error
 
         except jwt.ExpiredSignatureError:
             logger.warning(f"Token expirado - IP: {request.remote_addr}")

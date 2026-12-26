@@ -2,6 +2,13 @@
 
 ---
 
+## [2026-12-25] Contraseña de Cuentas para el admin de solo lectura
+
+- Pedido del usuario: el rol `viewer` solo ve los datos de Cuentas si escribe una contraseña. El admin y las vendedoras siguen igual.
+- `app/services/cuentas_lock.py`: contraseña en la variable `CUENTAS_PASSWORD` (sin ella, el viewer no entra a Cuentas). `POST /auth/cuentas-unlock` entrega un pase firmado (header `X-Cuentas-Token`) que dura lo de la sesión, es de ese usuario y se anula si cambia la contraseña. 5 errores = 15 minutos de espera.
+- `token_required` responde 423 en los blueprints de Cuentas (`PROTECTED_BLUEPRINTS`). El Comparativo de tiendas le quita al viewer sin pase los saldos, gastos, recompras y cuotas (`cuentas_locked`).
+- Pruebas: `tests/test_cuentas_lock.py`.
+
 ## [2026-12-25] Ventas Mensuales con la copia de facturas
 
 - Problema: `GET /api/monthly_sales` pedía todo a Alegra; en producción un solo día (27-nov) o 4 días de diciembre no respondían en 100 s.

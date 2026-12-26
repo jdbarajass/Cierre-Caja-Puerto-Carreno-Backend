@@ -25,6 +25,10 @@ bp = Blueprint('stores', __name__)
 # (Render free) minutos consultando.
 MAX_COMPARISON_DAYS = 92
 
+# Lo único de `operations` que no sale de Cuentas
+OPERATIONS_WITHOUT_CUENTAS = ('closings_registered', 'period_days', 'closings_with_difference',
+                              'alegra_difference_total')
+
 
 @bp.route('/api/stores', methods=['GET', 'OPTIONS'])
 @token_required
@@ -237,16 +241,25 @@ def store_comparison():
                     sales[code] = {'available': False,
                                    'error': getattr(e, 'message', None) or 'No se pudo consultar Alegra'}
 
+    # Saldos, gastos y recompras son de Cuentas: el admin de solo lectura los ve
+    # solo si escribió la contraseña (app/services/cuentas_lock.py)
+    from app.services.cuentas_lock import is_locked_for
+    locked = is_locked_for(get_current_user())
+
     stores = []
     for code in STORES:
+        operations = _operational_metrics(code, start, end)
+        if locked:
+            operations = {k: operations[k] for k in OPERATIONS_WITHOUT_CUENTAS}
         stores.append({
             **get_store_info(code),
             'sales': sales[code],
-            'operations': _operational_metrics(code, start, end),
+            'operations': operations,
         })
 
     return jsonify({
         'success': True,
         'date_range': {'start': start.isoformat(), 'end': end.isoformat()},
+        'cuentas_locked': locked,
         'stores': stores,
     }), 200

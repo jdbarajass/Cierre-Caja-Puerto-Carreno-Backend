@@ -14,6 +14,9 @@ API Flask del sistema de cierre de caja KOAJ (Render, Postgres). Ver `README.md`
 ## Multi-tienda
 `app/stores.py`: tienda activa por header `X-Store`, credenciales de Alegra por tienda (`ALEGRA_USER_<TIENDA>` / `ALEGRA_PASS_<TIENDA>`), `StoreScopedMixin` para modelos por tienda. Toda tabla o dato nuevo debe decidir si es por tienda o compartido.
 
+## Contraseña de Cuentas (admin de solo lectura)
+- `app/services/cuentas_lock.py` (2026-12-25): el rol `viewer` recibe 423 en los blueprints de `PROTECTED_BLUEPRINTS` sin el pase `X-Cuentas-Token` (`POST /auth/cuentas-unlock`, contraseña en `CUENTAS_PASSWORD`). Blueprint nuevo de Cuentas: agregarlo ahí. Dato de Cuentas mostrado en otra pantalla: revisar `is_locked_for` (ejemplo: `/api/stores/comparison`).
+
 ## Dashboard de clientes (Estadísticas → Clientes)
 - `app/services/customer_insights.py` + `app/routes/customer_insights.py`: `GET /api/analytics/customers/summary` e `/inactive` (solo admin, por tienda). Documentado en `ANALYTICS_API_DOCUMENTATION.md` (sección 8).
 - **Dos fuentes:**
