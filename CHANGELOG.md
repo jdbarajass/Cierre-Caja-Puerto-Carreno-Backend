@@ -2,6 +2,12 @@
 
 ---
 
+## [2026-12-26] BERMUDA MUJER 109900 en Alegra (ambas tiendas)
+
+- Creada en Carreño (id 2685) y Primavera (id 1700), copia de BERMUDA MUJER 119900: prenda `74`, tallas 4, 5, 6, 8, 10 a 18 (`105274109904` ... `1052741099018`), costo 109900 y cantidad 0.
+- Alegra dejó el costo en 0 al crearla por API con `unitCost` solo en las variantes. Se fijó editando el ítem en la web, que lo envía en el padre (`inventory.unitCost`). `crear_items_alegra.py` ahora hace lo mismo: después de crear revisa el costo, si no quedó lo fija por el padre y vuelve a revisar (si aún falla, avisa `REVISAR`). Probado con un Alegra simulado, falta la primera creación real.
+- `scripts/manual/crear_items_alegra.py`: prenda agregada a `ITEMS`; `code_price` (opcional) para códigos que no llevan el precio completo.
+
 ## [2026-12-25] Contraseña de Cuentas para el admin de solo lectura
 
 - Pedido del usuario: el rol `viewer` solo ve los datos de Cuentas si escribe una contraseña. El admin y las vendedoras siguen igual.

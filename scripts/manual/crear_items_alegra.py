@@ -53,6 +53,13 @@ ITEMS = [
      'sizes': even(28, 38), 'refs': ['JOGGER HOMBRE 149900', 'JOGGER HOMBRE 89900', 'JOGGER HOMBRE ']},
     {'name': 'POLO MUJER 89900', 'price': 89900, 'prefix': '10521',
      'sizes': ALPHA, 'refs': ['POLO MUJER 59900', 'POLO MUJER ']},
+    # Gorra de adulto: sin departamento (10 + 50 + precio), igual que 34900 y 39900.
+    {'name': 'GORRA 44900', 'price': 44900, 'prefix': '1050',
+     'sizes': [('ÚNICA', '')], 'refs': ['GORRA 39900', 'GORRA 34900']},
+    # Bermuda de mujer: prenda 74 y el precio va sin el último cero (igual que 119900).
+    {'name': 'BERMUDA MUJER 109900', 'price': 109900, 'code_price': 10990, 'prefix': '105274',
+     'sizes': [(str(n), str(n)) for n in (4, 5, 6, 8, 10, 12, 14, 16, 18)],
+     'refs': ['BERMUDA MUJER 119900']},
 ]
 
 
@@ -63,7 +70,7 @@ def as_id(v):
 
 
 def codes_for(spec):
-    return [(size, f"{spec['prefix']}{spec['price']}{tail}") for size, tail in spec['sizes']]
+    return [(size, f"{spec['prefix']}{spec.get('code_price', spec['price'])}{tail}") for size, tail in spec['sizes']]
 
 
 class Alegra:
@@ -80,11 +87,17 @@ class Alegra:
         r.raise_for_status()
         return r.json()
 
-    def post(self, path, body):
-        r = self.s.post(f'{BASE_URL}{path}', json=body, timeout=60)
+    def _send(self, method, path, body):
+        r = self.s.request(method, f'{BASE_URL}{path}', json=body, timeout=60)
         if r.status_code >= 400:
-            raise RuntimeError(f'POST {path} -> {r.status_code}: {r.text[:500]}')
+            raise RuntimeError(f'{method} {path} -> {r.status_code}: {r.text[:500]}')
         return r.json()
+
+    def post(self, path, body):
+        return self._send('POST', path, body)
+
+    def put(self, path, body):
+        return self._send('PUT', path, body)
 
     def parents_named(self, text):
         """Ítems padre (variantParent) cuyo nombre contiene `text`."""
@@ -127,6 +140,37 @@ class Alegra:
         whs = self.get('/warehouses')
         whs = whs.get('data', whs) if isinstance(whs, dict) else whs
         return next((w for w in whs if w.get('isDefault')), whs[0])
+
+
+def wrong_costs(item, cost):
+    """Variantes cuyo costo no quedó en `cost`."""
+    return [v['name'] for v in item.get('itemVariants', [])
+            if float((v.get('inventory') or {}).get('unitCost') or 0) != float(cost)]
+
+
+def set_cost(api, item_id, body, cost):
+    """Fija el costo de un ítem recién creado (cantidades en 0).
+
+    Al crear, Alegra ignora el `unitCost` de las variantes y lo deja en 0; solo
+    lo toma del padre (`inventory.unitCost`) al editar, que es lo que envía el
+    formulario web. Las variantes van con su id para que no se dupliquen.
+    """
+    item = api.get(f'/items/{item_id}', fields='itemVariants,variantAttributes')
+    attr = item['variantAttributes'][0]
+    option_ids = {o['value']: o['id'] for o in attr['options']}
+    variants = []
+    for v in item['itemVariants']:
+        code = v['name'].rsplit(' / ', 1)[1]
+        variants.append({
+            'id': as_id(v['id']),
+            'status': 'active',
+            'variantAttributes': [{'id': as_id(attr['id']), 'options': [{'id': as_id(option_ids[code])}]}],
+            'inventory': {'warehouses': [
+                {'id': as_id(w['id']), 'initialQuantity': 0, 'minQuantity': 0, 'maxQuantity': 0}
+                for w in v['inventory']['warehouses']]},
+        })
+    api.put(f'/items/{item_id}', {**body, 'inventory': {'unit': 'unit', 'unitCost': cost},
+                                  'itemVariants': variants})
 
 
 def plan_item(api, spec, warehouse, apply):
@@ -199,12 +243,21 @@ def plan_item(api, spec, warehouse, apply):
 
     created = api.post('/items', body)
     full = api.get(f"/items/{created['id']}", fields='itemVariants')
+    if wrong_costs(full, spec['price']):
+        try:
+            set_cost(api, created['id'], body, spec['price'])
+        except Exception as e:  # el ítem ya existe: avisar y seguir con la revisión
+            print(f'    ! No se pudo fijar el costo: {e}')
+        full = api.get(f"/items/{created['id']}", fields='itemVariants')
+    bad_cost = wrong_costs(full, spec['price'])
     got = sorted(v['name'] for v in full.get('itemVariants', []))
     expected = sorted(f'{name} / {c}' for c in wanted)
-    status = 'OK' if got == expected else 'REVISAR'
+    status = 'OK' if got == expected and not bad_cost else 'REVISAR'
     print(f'    -> creado id {created["id"]}: {len(got)} variantes [{status}]')
     if got != expected:
         print(f'       esperado: {expected}\n       quedó:    {got}')
+    if bad_cost:
+        print(f'       costo distinto de {spec["price"]} en: {bad_cost} (corregirlo en la web de Alegra)')
 
 
 def main():
