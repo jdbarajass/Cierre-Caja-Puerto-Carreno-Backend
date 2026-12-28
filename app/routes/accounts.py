@@ -736,11 +736,22 @@ def _claim_and_credit_closing(closing, user_id, repair=False):
             raise
 
 
+def _locked_closing_query(closing_id):
+    """
+    El cierre con bloqueo de fila. Sin cargar a su creador: `creator` es
+    lazy='joined' (LEFT OUTER JOIN users) y Postgres no deja FOR UPDATE sobre
+    el lado opcional de un outer join (falló en producción el 2026-12-28;
+    SQLite lo ignora: ver tests/test_cierre_sync_atomico.py).
+    """
+    from sqlalchemy.orm import lazyload
+    return (CashClosing.query.options(lazyload(CashClosing.creator)).filter_by(id=closing_id)
+            .populate_existing().with_for_update())
+
+
 def _credit_closing_once(closing, user_id, repair):
     date_str = closing.closing_date.isoformat()
 
-    locked = (CashClosing.query.filter_by(id=closing.id)
-              .populate_existing().with_for_update().first())
+    locked = _locked_closing_query(closing.id).first()
     if locked.synced_to_accounts and not (repair and _is_orphaned(locked)):
         synced_at = locked.to_dict()['synced_at']
         db.session.rollback()  # suelta el bloqueo

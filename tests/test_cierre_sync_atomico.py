@@ -175,6 +175,17 @@ def test_cierre_sincronizado_normal_no_cuenta_como_sin_movimientos(app, client, 
     assert sync['credited'] == [] and _balances(client, h)['cash'] == 50600
 
 
+def test_el_bloqueo_del_cierre_sirve_en_postgres(app):
+    # Producción 2026-12-28: "FOR UPDATE cannot be applied to the nullable side
+    # of an outer join" (el creador se cargaba con LEFT OUTER JOIN). SQLite
+    # ignora FOR UPDATE, así que se revisa la consulta como la arma Postgres.
+    from sqlalchemy.dialects import postgresql
+    from app.routes.accounts import _locked_closing_query
+    with app.app_context():
+        sql = str(_locked_closing_query(1).statement.compile(dialect=postgresql.dialect())).upper()
+    assert 'FOR UPDATE' in sql and 'JOIN' not in sql
+
+
 # ─── "Ese día no se abrió" ───────────────────────────────────────────────────
 
 @pytest.fixture

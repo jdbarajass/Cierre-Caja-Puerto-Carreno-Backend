@@ -48,5 +48,6 @@ def test_sincronizar_un_cierre_bloquea_las_cuentas():
     # (una sola transacción, ver tests/test_cierre_sync_atomico.py)
     text = (ROOT / 'app/routes/accounts.py').read_text(encoding='utf-8')
     body = text.split('def _credit_closing_once', 1)[1].split('\ndef ', 1)[0]
-    assert body.count('.populate_existing().with_for_update()') == 2   # el cierre y las cuentas
+    assert '_locked_closing_query(' in body                               # el cierre
+    assert body.count('.populate_existing().with_for_update()') == 1   # las cuentas
     assert body.count('db.session.commit()') == 1                       # marca y movimientos juntos
