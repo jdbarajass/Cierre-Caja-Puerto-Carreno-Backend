@@ -191,6 +191,16 @@ def test_comision_por_venta_del_mes(app, client, h):
     assert client.get('/api/sales-commission', headers=h('primavera')).get_json()['commission']['pct'] == 0.1
     assert client.get('/api/sales-commission', headers=h()).get_json()['commission']['pct'] == 0.07
 
+    # El tope también se cambia (solo el admin) y no toca el %
+    resp = client.put('/api/sales-commission', headers=h(), json={'threshold': 110000000})
+    assert resp.get_json()['commission'] == {'pct': 0.07, 'threshold': 110000000}
+    both = client.put('/api/sales-commission', headers=h('primavera'), json={'pct': 0.5, 'threshold': 90000000})
+    assert both.get_json()['commission'] == {'pct': 0.5, 'threshold': 90000000}
+    for bad in ({'threshold': 0}, {'threshold': 'x'}, {}):
+        assert client.put('/api/sales-commission', headers=h(), json=bad).status_code == 400
+    assert client.put('/api/sales-commission', headers=seller, json={'threshold': 1}).status_code == 403
+    assert client.get('/api/sales-commission', headers=h()).get_json()['commission']['threshold'] == 110000000
+
     assert client.put('/api/sales-commission', headers=h(), json={'pct': 'x'}).status_code == 400
     assert client.put('/api/sales-commission', headers=h(), json={'pct': -1}).status_code == 400
     assert client.put('/api/sales-commission', headers=seller, json={'pct': 5}).status_code == 403

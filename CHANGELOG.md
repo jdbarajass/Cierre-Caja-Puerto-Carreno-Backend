@@ -4,7 +4,7 @@
 
 ## [2026-12-28] Comisión de las vendedoras por venta del mes
 
-- `app/services/sales_commission.py` + `GET/PUT /api/sales-commission` (en `app/routes/finance.py`): por tienda, guardado en `app_settings` ('sales_commission'). Si la venta del mes SUPERA el tope (Carreño $120.000.000, Primavera $85.000.000) ganan `pct` % de la venta del mes; al empezar 0,07 %. Todos lo leen (tarjeta "Venta del mes"); solo el admin cambia el porcentaje (vendedora y admin de solo lectura: 403). El cálculo lo hace la pantalla con la venta del mes que ya muestra. Prueba en `tests/test_finance.py`.
+- `app/services/sales_commission.py` + `GET/PUT /api/sales-commission` (en `app/routes/finance.py`): por tienda, guardado en `app_settings` ('sales_commission'). Si la venta del mes SUPERA el tope (Carreño $120.000.000, Primavera $85.000.000) ganan `pct` % de la venta del mes; al empezar 0,07 %. Todos lo leen (tarjeta "Venta del mes"); solo el admin cambia el porcentaje y el tope (`PUT` con `pct` y/o `threshold`; vendedora y admin de solo lectura: 403; tope > 0). El cálculo lo hace la pantalla con la venta del mes que ya muestra. Prueba en `tests/test_finance.py`.
 
 ## [2026-12-28] Cierre pasado a Cuentas en una sola transacción + "Ese día no se abrió"
 
