@@ -553,6 +553,60 @@ def _sync_closing_expenses(store_code, closing_date, lines, user_id):
     current_app.logger.info(f"Gastos del cierre {closing_date} tienda={store_code}: {len(lines)} guardados")
 
 
+@bp.route('/cash_closing/closed-days', methods=['POST', 'DELETE', 'OPTIONS'])
+@token_required
+@role_required_any(['admin'])
+def mark_store_closed_day():
+    """
+    "Ese día no se abrió" (2026-12-28): el admin marca un día pasado sin
+    cierre para que el aviso de "cierre pendiente" deje de pedirlo en la
+    tienda activa. DELETE quita la marca (vuelve a pedirse). Body: {"date": "YYYY-MM-DD"}.
+    Solo el aviso: no toca cuentas, ventas ni Alegra.
+    ---
+    tags:
+      - Cierre de Caja
+    responses:
+      200:
+        description: Día marcado (o desmarcado)
+      400:
+        description: Fecha inválida, de hoy o futura
+      409:
+        description: Ese día ya tiene cierre registrado
+    """
+    if request.method == 'OPTIONS':
+        return '', 204
+    from app.models.store_closed_day import StoreClosedDay
+
+    store = get_current_store()
+    date_str = (request.get_json(silent=True) or {}).get('date') or ''
+    try:
+        day = datetime.strptime(date_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'success': False, 'message': 'Fecha inválida (AAAA-MM-DD)'}), 400
+
+    existing = StoreClosedDay.for_store(store).filter_by(day=day).first()
+    if request.method == 'DELETE':
+        if existing:
+            db.session.delete(existing)
+            db.session.commit()
+            current_app.logger.info(f"[{store}] Se quitó la marca de 'no se abrió' del {day}")
+        return jsonify({'success': True, 'date': day.isoformat(), 'closed': False}), 200
+
+    if day >= get_colombia_now().date():
+        return jsonify({'success': False, 'message': 'Solo se puede marcar un día que ya pasó'}), 400
+    if CashClosing.for_store(store).filter_by(closing_date=day).first():
+        return jsonify({'success': False, 'message': 'Ese día ya tiene cierre de caja registrado'}), 409
+    if not existing:
+        user = get_current_user() or {}
+        db.session.add(StoreClosedDay(store_code=store, day=day, created_by=user.get('userId')))
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()  # doble clic: ya quedó marcado
+    current_app.logger.info(f"[{store}] {day} marcado como 'no se abrió'")
+    return jsonify({'success': True, 'date': day.isoformat(), 'closed': True}), 200
+
+
 PENDING_CLOSINGS_TRACKING_SETTING_KEY = 'pending_closings_tracking_start_date'
 
 
@@ -630,6 +684,14 @@ def pending_closing_dates():
             CashClosing.closing_date < today
         )
         .all()
+    }
+
+    # Días que el admin marcó "Ese día no se abrió" (ej. 25-dic): no se piden
+    from app.models.store_closed_day import StoreClosedDay
+    existing_dates |= {
+        row[0] for row in db.session.query(StoreClosedDay.day).filter(
+            StoreClosedDay.store_code == get_current_store(),
+            StoreClosedDay.day >= start, StoreClosedDay.day < today)
     }
 
     missing_dates = []

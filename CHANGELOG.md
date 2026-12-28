@@ -2,6 +2,14 @@
 
 ---
 
+## [2026-12-28] Cierre pasado a Cuentas en una sola transacción + "Ese día no se abrió"
+
+- **Bug real (Carreño, cierre del 26-dic):** el cierre quedó marcado como sincronizado (id 168, exitoso, diferencia con Alegra $0) sin ningún movimiento: faltaron 3.011.200 en EFECTIVO y el QR del día (Alegra: 2.257.310). Saldo de EFECTIVO en la plataforma 32.459.800 en vez de 35.471.000. Causa: `_claim_and_credit_closing` marcaba el cierre en un commit y sumaba en otro; si el segundo fallaba, nadie lo reintentaba (ya figuraba como pasado). Lo más probable: un bloqueo entre cuentas en la base, que se volvió posible el 25-dic con las 8 consultas a la vez y el bloqueo de cuentas al sincronizar (fd6c83b). El 26 fue el primer día con ese cambio. Revisado contra Cuentas → Mes de oct a dic en las dos tiendas: es el único caso (los días 25-28 oct de Primavera se cargaron a mano a propósito).
+- `_claim_and_credit_closing` → `_credit_closing_once`: lee el cierre con `SELECT ... FOR UPDATE`, suma y lo marca en UN commit. Si algo falla no queda nada y el cierre sigue pendiente (lo reintentan el cron o el último recurso). Si la base cancela por bloqueo (`OperationalError`), reintenta hasta 3 veces. Orden de bloqueo: cierre y luego cuentas (por id); nada bloquea cuentas y luego cierres.
+- `orphaned_closings` (desde `ORPHAN_CHECK_SINCE` = 1-dic-2026): cierres sincronizados sin ningún movimiento que tenían algo que sumar. `GET /api/accounts/sync-status` los trae en `orphaned` (fecha y lo que falta por cuenta) y `POST /api/accounts/sync-daily` con `date` los vuelve a pasar, una sola vez (si ya tiene movimientos no suma nada). Los movimientos quedan como "Cierre de caja <día>", en el día del cierre en Cuentas → Mes.
+- `POST /api/cash_closing/closed-days` (solo admin) marca un día pasado sin cierre como "no se abrió" y `pending-dates` deja de pedirlo; `DELETE` quita la marca. No se puede con hoy, un día futuro ni un día que ya tiene cierre. Tabla nueva `store_closed_days` (por tienda, `app/models/store_closed_day.py`). Solo afecta el aviso.
+- Pruebas: `tests/test_cierre_sync_atomico.py`; `tests/test_concurrency.py` mira el bloqueo en `_credit_closing_once`. 496/496 en el PC de la entidad (sin parche).
+
 ## [2026-12-26] BERMUDA MUJER 109900 en Alegra (ambas tiendas)
 
 - Creada en Carreño (id 2685) y Primavera (id 1700), copia de BERMUDA MUJER 119900: prenda `74`, tallas 4, 5, 6, 8, 10 a 18 (`105274109904` ... `1052741099018`), costo 109900 y cantidad 0.

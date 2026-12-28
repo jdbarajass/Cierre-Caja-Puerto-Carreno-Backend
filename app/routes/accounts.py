@@ -632,42 +632,19 @@ def _blocked_info(closing):
     }
 
 
-def _claim_and_credit_closing(closing, user_id):
+def _closing_credit_plan(closing):
     """
-    "Reclama" un cierre (UPDATE atómico condicionado a synced_to_accounts=False)
-    y, si lo gana, acredita las cuentas. La comparación con Alegra ya se
-    calculó al momento del cierre (ver cash_closing.py) - aquí solo se
-    reutiliza, no se vuelve a consultar Alegra.
+    Lo que un cierre suma a las cuentas: [(payment_key, monto, tipo, descripción)],
+    sin los montos en 0.
 
-    El claim atómico evita que dos peticiones concurrentes (ej. el cron de las
-    9pm y un click en "Sincronizar ahora" al mismo tiempo, o un reintento del
-    workflow de GitHub Actions) acrediten el mismo cierre dos veces.
-
-    Devuelve un dict con el resultado de este cierre puntual.
+    Mapeo cuenta <- campo del cierre (usa los mismos campos que ya llena la
+    vendedora en el cierre de caja diario). Las ventas y los excedentes se
+    abonan como movimientos separados ('cash_closing' y 'excedente') para que
+    Cuentas → Mes muestre el subtotal de ventas y el total con excedentes.
+    `efectivo` es la plata física y ya trae su excedente adentro: la venta en
+    efectivo es efectivo − excedente_efectivo.
     """
     date_str = closing.closing_date.isoformat()
-
-    claim_time = datetime.utcnow()
-    rows_claimed = CashClosing.query.filter_by(
-        id=closing.id, synced_to_accounts=False
-    ).update({'synced_to_accounts': True, 'synced_at': claim_time}, synchronize_session=False)
-    db.session.commit()
-
-    if rows_claimed == 0:
-        db.session.refresh(closing)
-        return {
-            'date': date_str,
-            'already_synced': True,
-            'credited': [],
-            'synced_at': closing.to_dict()['synced_at']
-        }
-
-    # Mapeo cuenta <- campo del cierre (usa los mismos campos que ya llena
-    # la vendedora en el cierre de caja diario). Las ventas y los excedentes
-    # se abonan como movimientos separados ('cash_closing' y 'excedente') para
-    # que Cuentas → Mes muestre el subtotal de ventas y el total con
-    # excedentes. `efectivo` es la plata física y ya trae su excedente
-    # adentro: la venta en efectivo es efectivo − excedente_efectivo.
     excedentes = closing.excedentes()
     credit_map = [
         ('cash', closing.efectivo - excedentes['cash']),
@@ -678,18 +655,113 @@ def _claim_and_credit_closing(closing, user_id):
         # el día que llegan (card_arrivals), no el día del cierre.
         ('addi_datafono', 0 if card_arrivals.is_active(closing.store_code) else closing.addi_datafono),
     ]
+    plan = [(key, amount, 'cash_closing', f'Cierre de caja {date_str}') for key, amount in credit_map]
+    plan += [(key, amount, 'excedente', f'Excedente cierre de caja {date_str}')
+             for key, amount in excedentes.items()]
+    return [p for p in plan if p[1]]
+
+
+# Desde cuándo se buscan cierres "pasados a Cuentas sin movimientos" (el caso
+# del 26-dic de Carreño, el único en 2026: revisado contra Cuentas → Mes de
+# oct a dic en las dos tiendas el 2026-12-28). Más atrás no se mira para no
+# volver a sumar algo que ya se haya arreglado a mano con un ajuste.
+ORPHAN_CHECK_SINCE = datetime(2026, 12, 1).date()
+
+
+def orphaned_closings(store_code):
+    """
+    Cierres marcados como pasados a Cuentas que no dejaron ni un movimiento
+    aunque tenían algo que sumar. Con el guardado en una sola transacción
+    (_claim_and_credit_closing) no deberían volver a aparecer; si aparece uno,
+    Cuentas → Resumen lo avisa y el admin lo vuelve a pasar con un clic.
+    """
+    rows = CashClosing.for_store(store_code).filter(
+        CashClosing.synced_to_accounts == True,  # noqa: E712
+        CashClosing.closing_date >= ORPHAN_CHECK_SINCE,
+        ~db.session.query(AccountMovement.id).filter(
+            AccountMovement.cash_closing_id == CashClosing.id).exists(),
+    ).order_by(CashClosing.closing_date.asc()).all()
+    return [c for c in rows if _closing_credit_plan(c)]
+
+
+def _is_orphaned(closing):
+    return (bool(closing.synced_to_accounts) and closing.closing_date >= ORPHAN_CHECK_SINCE
+            and bool(_closing_credit_plan(closing))
+            and not AccountMovement.query.filter_by(cash_closing_id=closing.id).first())
+
+
+# Postgres cancela una de dos transacciones que se bloquean entre sí
+# (deadlock) o que esperan demasiado una cuenta: se reintenta entera.
+CREDIT_ATTEMPTS = 3
+
+
+def _claim_and_credit_closing(closing, user_id, repair=False):
+    """
+    Pasa un cierre a Cuentas: lo marca como sincronizado y suma sus
+    movimientos en UNA sola transacción. La comparación con Alegra ya se
+    calculó al momento del cierre (ver cash_closing.py) - aquí solo se
+    reutiliza, no se vuelve a consultar Alegra.
+
+    Bug real (26-dic-2026, Carreño): antes se marcaba el cierre en un commit y
+    los movimientos iban en otro. Si el segundo fallaba (lo más probable, un
+    bloqueo entre cuentas tras el cambio a varias consultas a la vez del
+    25-dic), el cierre quedaba "pasado" sin sumar nada y nadie lo reintentaba:
+    faltaron 3.011.200 en EFECTIVO y el QR del día. Ahora, si algo falla, no
+    queda nada guardado y el cierre sigue pendiente (lo reintenta el cron o
+    el último recurso).
+
+    El cierre se lee con bloqueo de fila (SELECT ... FOR UPDATE): si dos
+    peticiones concurrentes (el cron, "Sincronizar ahora", el último recurso)
+    lo intentan a la vez, la segunda espera y lo encuentra ya sincronizado.
+
+    repair=True: vuelve a pasar un cierre marcado como sincronizado que no
+    dejó ningún movimiento (orphaned_closings). Si sí tiene movimientos no
+    hace nada (nunca suma dos veces).
+
+    Devuelve un dict con el resultado de este cierre puntual.
+    """
+    from sqlalchemy.exc import OperationalError
+
+    for attempt in range(1, CREDIT_ATTEMPTS + 1):
+        try:
+            return _credit_closing_once(closing, user_id, repair)
+        except OperationalError as e:
+            db.session.rollback()
+            if attempt == CREDIT_ATTEMPTS:
+                raise
+            logger.warning(f"Cierre {closing.closing_date} ({closing.store_code}): la base canceló la "
+                           f"sincronización ({e.__class__.__name__}), reintento {attempt + 1}")
+        except Exception:
+            db.session.rollback()
+            raise
+
+
+def _credit_closing_once(closing, user_id, repair):
+    date_str = closing.closing_date.isoformat()
+
+    locked = (CashClosing.query.filter_by(id=closing.id)
+              .populate_existing().with_for_update().first())
+    if locked.synced_to_accounts and not (repair and _is_orphaned(locked)):
+        synced_at = locked.to_dict()['synced_at']
+        db.session.rollback()  # suelta el bloqueo
+        return {
+            'date': date_str,
+            'already_synced': True,
+            'credited': [],
+            'synced_at': synced_at
+        }
+    closing = locked
+    claim_time = datetime.utcnow()
+    movements = _closing_credit_plan(closing)
 
     # Solo las cuentas de la tienda del cierre, bloqueadas y con el saldo recién
     # leído (populate_existing): sin esto, un gasto o ajuste guardado en el mismo
     # instante se perdía del saldo (tests/test_concurrency.py).
     accounts_by_key = {a.payment_key: a for a in Account.for_store(closing.store_code).filter(
-        Account.payment_key.in_([k for k, _ in credit_map])
+        Account.payment_key.in_(sorted({m[0] for m in movements}) or ['-'])
     ).populate_existing().with_for_update().order_by(Account.id.asc()).all()}
 
     credited = []
-    movements = [(key, amount, 'cash_closing', f'Cierre de caja {date_str}') for key, amount in credit_map]
-    movements += [(key, amount, 'excedente', f'Excedente cierre de caja {date_str}')
-                  for key, amount in excedentes.items()]
     for payment_key, amount, movement_type, description in movements:
         if not amount:
             continue
@@ -726,13 +798,16 @@ def _claim_and_credit_closing(closing, user_id):
     # simplemente se reutiliza el valor ya correcto.
     discrepancy = closing.alegra_discrepancy
 
-    # Reflejar en el objeto en memoria lo que el UPDATE atómico de arriba ya
-    # dejó en la base de datos (query.update() no refresca la instancia ORM).
+    # La marca de sincronizado va en el MISMO commit que los movimientos.
+    was_repair = bool(closing.synced_to_accounts)
     closing.synced_to_accounts = True
     closing.synced_at = claim_time
 
     db.session.commit()
 
+    if was_repair:
+        logger.warning(f"Cierre {date_str} ({closing.store_code}) estaba pasado a Cuentas sin movimientos: "
+                       f"se volvió a pasar: {credited}")
     logger.info(f"sync_daily completado para {date_str}: {credited}, discrepancia={discrepancy}")
 
     return {
@@ -781,6 +856,9 @@ def sync_daily():
                 }), 409
             targets = [closing]
             blocked = []
+            # Pasado a Cuentas sin ningún movimiento (orphaned_closings): con
+            # la fecha puntual se vuelve a pasar. Nunca suma dos veces.
+            repair = _is_orphaned(closing)
         else:
             today = get_colombia_now().date()
             pending = CashClosing.for_current_store().filter(
@@ -790,6 +868,7 @@ def sync_daily():
             # Un cierre que no salió exitoso NO pasa a Cuentas: se queda
             # pendiente hasta que la vendedora lo corrija y lo reenvíe.
             targets = [c for c in pending if c.can_sync]
+            repair = False
             blocked = [_blocked_info(c) for c in pending if not c.can_sync]
 
             if not targets:
@@ -803,7 +882,7 @@ def sync_daily():
                     'blocked': blocked,
                 }), 200
 
-        results = [_claim_and_credit_closing(closing, user_id) for closing in targets]
+        results = [_claim_and_credit_closing(closing, user_id, repair=repair) for closing in targets]
         all_credited = [c for r in results for c in r.get('credited', [])]
         newly_synced_dates = [r['date'] for r in results if not r['already_synced']]
 
@@ -879,6 +958,12 @@ def sync_status():
     pending_count = len(pending)
     # Pendientes que no se pueden sincronizar porque no salieron exitosos
     blocked = [_blocked_info(c) for c in pending if not c.can_sync]
+    # Pasados a Cuentas sin movimientos: avisar y dejar volver a pasarlos
+    orphaned = [{
+        'date': c.closing_date.isoformat(),
+        'missing': [{'payment_key': k, 'amount': a, 'kind': 'excedente' if t == 'excedente' else 'venta'}
+                    for k, a, t, _ in _closing_credit_plan(c)],
+    } for c in orphaned_closings(get_current_store())]
 
     last_failure = None
     failure_setting = AppSetting.query.get(store_setting_key(SYNC_FAILURE_SETTING_KEY))
@@ -895,6 +980,7 @@ def sync_status():
         'last_discrepancy': last_synced.alegra_discrepancy if last_synced else None,
         'pending_count': pending_count,
         'blocked': blocked,
+        'orphaned': orphaned,
         'last_failure': last_failure
     }), 200
 

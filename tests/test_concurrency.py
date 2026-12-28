@@ -44,6 +44,9 @@ def test_todo_bloqueo_de_cuentas_relee_el_saldo():
 
 
 def test_sincronizar_un_cierre_bloquea_las_cuentas():
+    # Desde 2026-12-28 el cierre y sus cuentas se bloquean en _credit_closing_once
+    # (una sola transacción, ver tests/test_cierre_sync_atomico.py)
     text = (ROOT / 'app/routes/accounts.py').read_text(encoding='utf-8')
-    body = text.split('def _claim_and_credit_closing', 1)[1].split('\ndef ', 1)[0]
-    assert '.populate_existing().with_for_update()' in body
+    body = text.split('def _credit_closing_once', 1)[1].split('\ndef ', 1)[0]
+    assert body.count('.populate_existing().with_for_update()') == 2   # el cierre y las cuentas
+    assert body.count('db.session.commit()') == 1                       # marca y movimientos juntos

@@ -73,6 +73,7 @@ def create_app(config_class=Config):
     from app.models.inventory_request import InventoryRequest  # Ajustes de inventario (docs/PLAN_AJUSTES_INVENTARIO.md)
     from app.models.loan import Loan, LoanGroupNote, LoanPayment  # Préstamos de cada tienda (docs/PLAN_RADIOGRAFIA.md, Fase 0c)
     from app.models.repurchase_bill import RepurchaseBillBatch  # Pago de facturas de recompra (2026-11-22)
+    from app.models.store_closed_day import StoreClosedDay  # Días que la tienda no abrió (2026-12-28)
 
     db.init_app(app)
 
