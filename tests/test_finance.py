@@ -169,3 +169,31 @@ def test_incentivo_por_empleada_queda_en_empleadas(client, h, monkeypatch):
     r = client.post('/api/incentives/rules', headers=h(), json={'name': 'Bono tienda', 'amount': 1000, 'threshold': 'meta1'}).get_json()['rule']
     client.post('/api/incentives/pay', headers=h(), json={'rule_id': r['id'], 'year': 2026, 'month': 10, 'method': 'efectivo'})
     assert len(client.get('/api/employee-records/payments', headers=h()).get_json()['items']) == 2
+
+
+def test_comision_por_venta_del_mes(app, client, h):
+    """Comisión de la tarjeta Venta del mes: tope por tienda, 0,07 % al
+    empezar; todos la leen, solo el admin cambia el porcentaje."""
+    from app.services.jwt_service import JWTService
+    with app.app_context():
+        sales = JWTService.generate_token(2, 'v@test.com', 'sales', None)
+        viewer = JWTService.generate_token(3, 'viewer@test.com', 'viewer', None)
+    seller = {'Authorization': f'Bearer {sales}'}
+
+    c = client.get('/api/sales-commission', headers=h()).get_json()['commission']
+    assert c == {'pct': 0.07, 'threshold': 120000000}
+    p = client.get('/api/sales-commission', headers=h('primavera')).get_json()['commission']
+    assert p == {'pct': 0.07, 'threshold': 85000000}
+    assert client.get('/api/sales-commission', headers=seller).status_code == 200
+
+    resp = client.put('/api/sales-commission', headers=h('primavera'), json={'pct': 0.1})
+    assert resp.status_code == 200 and resp.get_json()['commission']['pct'] == 0.1
+    assert client.get('/api/sales-commission', headers=h('primavera')).get_json()['commission']['pct'] == 0.1
+    assert client.get('/api/sales-commission', headers=h()).get_json()['commission']['pct'] == 0.07
+
+    assert client.put('/api/sales-commission', headers=h(), json={'pct': 'x'}).status_code == 400
+    assert client.put('/api/sales-commission', headers=h(), json={'pct': -1}).status_code == 400
+    assert client.put('/api/sales-commission', headers=seller, json={'pct': 5}).status_code == 403
+    assert client.put('/api/sales-commission', headers={'Authorization': f'Bearer {viewer}'},
+                      json={'pct': 5}).status_code == 403
+    assert client.get('/api/sales-commission', headers=h()).get_json()['commission']['pct'] == 0.07

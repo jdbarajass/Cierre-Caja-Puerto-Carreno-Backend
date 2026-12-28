@@ -63,6 +63,27 @@ def settings():
         return jsonify({'success': False, 'message': str(e)}), 400
 
 
+@bp.route('/api/sales-commission', methods=['GET', 'PUT', 'OPTIONS'])
+@token_required
+def sales_commission_config():
+    """Comisión por venta del mes (services/sales_commission.py): todos la
+    leen (la tarjeta Venta del mes); solo el admin cambia el porcentaje."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    from app.services import sales_commission
+    store = get_current_store()
+    if request.method == 'GET':
+        return jsonify({'success': True, 'commission': sales_commission.get_config(store)}), 200
+    err = _require_admin()
+    if err:
+        return err
+    try:
+        saved = sales_commission.save_pct(store, (request.get_json() or {}).get('pct'))
+        return jsonify({'success': True, 'commission': saved}), 200
+    except ValueError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
 # ─────────────────────────────────────────────
 #  Incentivos
 # ─────────────────────────────────────────────

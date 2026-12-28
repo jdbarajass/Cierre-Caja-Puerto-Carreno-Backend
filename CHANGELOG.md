@@ -2,6 +2,10 @@
 
 ---
 
+## [2026-12-28] Comisión de las vendedoras por venta del mes
+
+- `app/services/sales_commission.py` + `GET/PUT /api/sales-commission` (en `app/routes/finance.py`): por tienda, guardado en `app_settings` ('sales_commission'). Si la venta del mes SUPERA el tope (Carreño $120.000.000, Primavera $85.000.000) ganan `pct` % de la venta del mes; al empezar 0,07 %. Todos lo leen (tarjeta "Venta del mes"); solo el admin cambia el porcentaje (vendedora y admin de solo lectura: 403). El cálculo lo hace la pantalla con la venta del mes que ya muestra. Prueba en `tests/test_finance.py`.
+
 ## [2026-12-28] Cierre pasado a Cuentas en una sola transacción + "Ese día no se abrió"
 
 - **Bug real (Carreño, cierre del 26-dic):** el cierre quedó marcado como sincronizado (id 168, exitoso, diferencia con Alegra $0) sin ningún movimiento: faltaron 3.011.200 en EFECTIVO y el QR del día (Alegra: 2.257.310). Saldo de EFECTIVO en la plataforma 32.459.800 en vez de 35.471.000. Causa: `_claim_and_credit_closing` marcaba el cierre en un commit y sumaba en otro; si el segundo fallaba, nadie lo reintentaba (ya figuraba como pasado). Lo más probable: un bloqueo entre cuentas en la base, que se volvió posible el 25-dic con las 8 consultas a la vez y el bloqueo de cuentas al sincronizar (fd6c83b). El 26 fue el primer día con ese cambio. Revisado contra Cuentas → Mes de oct a dic en las dos tiendas: es el único caso (los días 25-28 oct de Primavera se cargaron a mano a propósito).
