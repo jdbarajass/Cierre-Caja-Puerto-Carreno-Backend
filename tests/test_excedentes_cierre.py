@@ -42,7 +42,13 @@ def app(tmp_path, monkeypatch, alegra):
         SQLALCHEMY_ENGINE_OPTIONS = {}
 
     from app import create_app
-    return create_app(Cfg)
+    app = create_app(Cfg)
+    # Aquí se prueba el excedente de QR que SÍ suma. En Carreño empieza apagado:
+    # ese caso está en tests/test_qr_surplus.py.
+    from app.services import qr_surplus
+    with app.app_context():
+        qr_surplus.save('carreno', True)
+    return app
 
 
 @pytest.fixture

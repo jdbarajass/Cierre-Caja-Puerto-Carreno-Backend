@@ -34,6 +34,7 @@ from app.models.user import db
 from app.models.cash_closing import CashClosing
 from app.models.expense import EXPENSE_SUBCATEGORIES
 from app.models.app_setting import AppSetting
+from app.services import qr_surplus
 from app.utils.timezone import (
     get_current_datetime,
     format_datetime_info,
@@ -213,7 +214,9 @@ def sum_payments():
 
     # Procesar excedentes (nueva lógica del backend)
     excedentes_list = data.get("excedentes", [])
-    excedentes_procesados = procesar_excedentes(excedentes_list)
+    # Carreño: el admin decide si los excedentes de QR suman (qr_surplus.py)
+    excedentes_procesados = procesar_excedentes(
+        excedentes_list, qr_suma=qr_surplus.counts(get_current_store()))
     total_excedente = excedentes_procesados["total_excedente"]
     excedente_efectivo = excedentes_procesados["excedente_efectivo"]
 
@@ -250,6 +253,7 @@ def sum_payments():
     cash_result['adjustments']['excedente_nequi'] = excedentes_procesados['excedente_nequi']
     cash_result['adjustments']['excedente_daviplata'] = excedentes_procesados['excedente_daviplata']
     cash_result['adjustments']['excedente_qr'] = excedentes_procesados['excedente_qr']
+    cash_result['adjustments']['excedente_qr_no_sumado'] = excedentes_procesados['excedente_qr_no_sumado']
 
     # Obtener datos de Alegra (cuenta de Alegra de la tienda activa)
     alegra_result = None
@@ -396,6 +400,7 @@ def sum_payments():
             closing_row.excedente_nequi = excedentes_procesados['excedente_nequi']
             closing_row.excedente_daviplata = excedentes_procesados['excedente_daviplata']
             closing_row.excedente_qr = excedentes_procesados['excedente_qr']
+            closing_row.excedente_qr_no_sumado = excedentes_procesados['excedente_qr_no_sumado']
             closing_row.excedente_datafono = excedentes_procesados['excedente_datafono']
 
             # Solo un Cierre exitoso ('success') se puede sincronizar con

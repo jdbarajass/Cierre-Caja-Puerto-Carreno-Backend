@@ -18,6 +18,8 @@ Reglas:
 - El reparto por medio de ese día se corrige también en Cuentas → Mes y Año
   (SaleMethodCorrection con la nota "Corrección del cierre AAAA-MM-DD"; una
   nueva corrección reemplaza las anteriores del mismo cierre).
+- Carreño con los excedentes de QR apagados (qr_surplus.py): el que se escriba
+  en QR queda como dato y no suma, igual que al enviar el cierre.
 - El cierre queda 'corrected' (se puede sincronizar), con rastro de quién,
   cuándo, la nota, lo que había antes y lo que quedó. Se sincroniza enseguida.
 """
@@ -30,6 +32,7 @@ from app.models.cash_closing import CashClosing
 from app.models.expense import Expense
 from app.models.month_sheet import MonthClose, SaleMethodCorrection
 from app.models.user import db
+from app.services import qr_surplus
 
 # Campo del cierre -> medios de venta de Alegra (payment_facts.SALE_MEDIOS)
 GROUPS = {
@@ -88,6 +91,7 @@ def _closing_values(c: CashClosing) -> Dict[str, Any]:
         'datafono': c.addi_datafono,
         'excedentes': {'efectivo': ex['cash'], 'qr': ex['qr'], 'nequi': ex['nequi'],
                        'daviplata': ex['daviplata'], 'datafono': ex['addi_datafono']},
+        'excedente_qr_no_sumado': float(c.excedente_qr_no_sumado or 0),
         'validation_status': c.validation_status, 'validation_message': c.validation_message,
     }
 
@@ -115,7 +119,8 @@ def list_closings(store: str, today: date) -> Dict[str, Any]:
     corrected = CashClosing.for_store(store).filter(
         CashClosing.validation_status == 'corrected',
         CashClosing.closing_date >= today - timedelta(days=90)).order_by(CashClosing.closing_date.desc()).all()
-    return {'pending': [_view(store, c) for c in pending], 'corrected': [_view(store, c) for c in corrected]}
+    return {'qr_surplus_counts': qr_surplus.counts(store),
+            'pending': [_view(store, c) for c in pending], 'corrected': [_view(store, c) for c in corrected]}
 
 
 def _amount(data: Dict[str, Any], key: str) -> int:
@@ -202,7 +207,10 @@ def correct(store: str, day: date, data: Dict[str, Any], user: Dict[str, Any], t
     closing.efectivo = consignar
     closing.qr, closing.nequi, closing.daviplata = real['qr'], real['nequi'], real['daviplata']
     closing.addi_datafono = real['datafono']
-    closing.excedente_efectivo, closing.excedente_qr = exc['efectivo'], exc['qr']
+    qr_suma = qr_surplus.counts(store)
+    closing.excedente_efectivo = exc['efectivo']
+    closing.excedente_qr = exc['qr'] if qr_suma else 0
+    closing.excedente_qr_no_sumado = 0 if qr_suma else exc['qr']
     closing.excedente_nequi, closing.excedente_daviplata = exc['nequi'], exc['daviplata']
     closing.excedente_datafono = exc['datafono']
     closing.validation_status = 'corrected'

@@ -84,6 +84,28 @@ def sales_commission_config():
         return jsonify({'success': False, 'message': str(e)}), 400
 
 
+@bp.route('/api/qr-surplus', methods=['GET', 'PUT', 'OPTIONS'])
+@token_required
+def qr_surplus_config():
+    """¿Los excedentes de QR suman en el cierre? (services/qr_surplus.py, solo
+    Carreño). Todos lo leen (el formulario del cierre muestra el total bien);
+    solo el admin lo prende o apaga: PUT {counts: true|false}."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    from app.services import qr_surplus
+    store = get_current_store()
+    if request.method == 'GET':
+        return jsonify({'success': True, 'qr_surplus': qr_surplus.get_config(store)}), 200
+    err = _require_admin()
+    if err:
+        return err
+    try:
+        saved = qr_surplus.save(store, (request.get_json(silent=True) or {}).get('counts'))
+        return jsonify({'success': True, 'qr_surplus': saved}), 200
+    except ValueError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
 # ─────────────────────────────────────────────
 #  Incentivos
 # ─────────────────────────────────────────────

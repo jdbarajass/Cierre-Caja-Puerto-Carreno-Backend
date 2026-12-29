@@ -677,7 +677,8 @@ def _migrate_employee_tables(db, app):
         # los cierres ya guardados quedan en NULL (= sin excedentes guardados y
         # se pueden sincronizar como antes).
         for column in ('excedente_efectivo', 'excedente_nequi', 'excedente_daviplata',
-                       'excedente_qr', 'excedente_datafono'):
+                       'excedente_qr', 'excedente_datafono',
+                       'excedente_qr_no_sumado'):  # interruptor de Carreño (2026-12-29)
             add_column_if_missing(conn, 'cash_closings', column, 'FLOAT')
         add_column_if_missing(conn, 'cash_closings', 'validation_status', 'VARCHAR(10)')
         add_column_if_missing(conn, 'cash_closings', 'validation_message', 'VARCHAR(500)')

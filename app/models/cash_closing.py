@@ -43,6 +43,9 @@ class CashClosing(StoreScopedMixin, db.Model):
     excedente_daviplata = db.Column(db.Float, default=0, nullable=True)
     excedente_qr = db.Column(db.Float, default=0, nullable=True)
     excedente_datafono = db.Column(db.Float, default=0, nullable=True)
+    # Excedente de QR que se reportó con el interruptor apagado (solo Carreño,
+    # app/services/qr_surplus.py, 2026-12-29): solo un dato, no suma en nada.
+    excedente_qr_no_sumado = db.Column(db.Float, default=0, nullable=True)
 
     # Resultado de la validación contra Alegra al enviar el cierre
     # ('success' | 'warning' | 'error'). Solo un cierre 'success' (Cierre
@@ -105,6 +108,7 @@ class CashClosing(StoreScopedMixin, db.Model):
             'addi_datafono': self.addi_datafono,
             'excedentes': self.excedentes(),
             'total_excedentes': sum(self.excedentes().values()),
+            'excedente_qr_no_sumado': float(self.excedente_qr_no_sumado or 0),
             'validation_status': self.validation_status,
             'validation_message': self.validation_message,
             'can_sync': self.can_sync,

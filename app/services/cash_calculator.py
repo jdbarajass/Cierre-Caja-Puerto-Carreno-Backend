@@ -347,7 +347,7 @@ class CashCalculator:
         return resultado
 
 
-def procesar_excedentes(excedentes_list):
+def procesar_excedentes(excedentes_list, qr_suma=True):
     """
     Recibe una lista de excedentes y retorna los totales por tipo.
 
@@ -356,6 +356,9 @@ def procesar_excedentes(excedentes_list):
             { "tipo": "efectivo", "subtipo": null, "valor": 10000 },
             { "tipo": "qr_transferencias", "subtipo": "nequi", "valor": 5000 }
         ]
+        qr_suma: False = el excedente de QR no entra a ningún total (interruptor
+            de Carreño, app/services/qr_surplus.py). Queda en
+            "excedente_qr_no_sumado" y en el detalle con "no_suma": True.
 
     Returns:
         {
@@ -365,6 +368,7 @@ def procesar_excedentes(excedentes_list):
             "excedente_nequi": 5000,
             "excedente_daviplata": 0,
             "excedente_qr": 0,
+            "excedente_qr_no_sumado": 0,
             "excedentes_detalle": [
                 { "tipo": "Efectivo", "valor": 10000 },
                 { "tipo": "Transferencia", "subtipo": "Nequi", "valor": 5000 }
@@ -378,12 +382,23 @@ def procesar_excedentes(excedentes_list):
         "excedente_nequi": 0,
         "excedente_daviplata": 0,
         "excedente_qr": 0,
+        "excedente_qr_no_sumado": 0,
         "excedentes_detalle": []
     }
 
     for exc in excedentes_list:
         valor = int(exc.get("valor", 0))
         if valor > 0:
+            if not qr_suma and exc["tipo"] == "qr_transferencias" and exc.get("subtipo") == "qr":
+                totales["excedente_qr_no_sumado"] += valor
+                totales["excedentes_detalle"].append({
+                    "tipo": "Transferencia",
+                    "subtipo": "QR",
+                    "valor": valor,
+                    "no_suma": True
+                })
+                continue
+
             totales["total_excedente"] += valor
 
             if exc["tipo"] == "efectivo":
@@ -428,7 +443,8 @@ def procesar_excedentes(excedentes_list):
         f"datafono={format_cop(totales['excedente_datafono'])}, "
         f"nequi={format_cop(totales['excedente_nequi'])}, "
         f"daviplata={format_cop(totales['excedente_daviplata'])}, "
-        f"qr={format_cop(totales['excedente_qr'])}"
+        f"qr={format_cop(totales['excedente_qr'])}, "
+        f"qr que no suma={format_cop(totales['excedente_qr_no_sumado'])}"
     )
 
     return totales

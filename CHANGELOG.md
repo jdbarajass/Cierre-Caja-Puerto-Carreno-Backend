@@ -2,6 +2,12 @@
 
 ---
 
+## [2026-12-29] Interruptor: los excedentes de QR de Carreño suman o no
+
+- `app/services/qr_surplus.py` + `GET/PUT /api/qr-surplus` (en `routes/finance.py`). Solo Carreño y solo el excedente de QR; empieza **desactivado** (no suma). Todos lo leen; solo el admin lo cambia (vendedora y solo lectura: 403; Primavera: 400).
+- La regla se aplica al enviar el cierre (`procesar_excedentes(qr_suma=...)`) o al corregirlo el admin, y queda escrita en ese cierre: si no suma, `excedente_qr` = 0 y lo reportado queda en la columna nueva `cash_closings.excedente_qr_no_sumado` (solo dato). Cambiar el interruptor no toca cierres ya enviados ni saldos. No afecta que el cierre salga exitoso (el excedente de QR nunca entró en la comparación con Alegra).
+- Pruebas: `tests/test_qr_surplus.py`. 505/505 en el PC de la entidad (sin parche).
+
 ## [2026-12-28] Comisión de las vendedoras por venta del mes
 
 - `app/services/sales_commission.py` + `GET/PUT /api/sales-commission` (en `app/routes/finance.py`): por tienda, guardado en `app_settings` ('sales_commission'). Si la venta del mes SUPERA el tope (Carreño $120.000.000, Primavera $85.000.000) ganan `pct` % de la venta del mes; al empezar 0,07 %. Todos lo leen (tarjeta "Venta del mes"); solo el admin cambia el porcentaje y el tope (`PUT` con `pct` y/o `threshold`; vendedora y admin de solo lectura: 403; tope > 0). El cálculo lo hace la pantalla con la venta del mes que ya muestra. Prueba en `tests/test_finance.py`.

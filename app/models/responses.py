@@ -99,6 +99,7 @@ class Adjustments(BaseModel):
     excedente_nequi: int | None = Field(default=0, description="Excedente en nequi")
     excedente_daviplata: int | None = Field(default=0, description="Excedente en daviplata")
     excedente_qr: int | None = Field(default=0, description="Excedente en QR")
+    excedente_qr_no_sumado: int | None = Field(default=0, description="Excedente en QR que no suma (interruptor de Carreño)")
     gastos_operativos: int
     gastos_operativos_formatted: str
     prestamos: int
@@ -128,6 +129,7 @@ class ExcedenteDetalle(BaseModel):
     tipo: str = Field(..., description="Tipo de excedente (Efectivo, Transferencia, Datafono)")
     subtipo: str | None = Field(default=None, description="Subtipo de excedente (Nequi, Daviplata, QR)")
     valor: int = Field(..., description="Valor del excedente")
+    no_suma: bool | None = Field(default=None, description="True = se reportó pero no suma (QR de Carreño)")
 
 
 class MetodosPagoRegistrados(BaseModel):
