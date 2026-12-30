@@ -678,8 +678,10 @@ def _migrate_employee_tables(db, app):
         # se pueden sincronizar como antes).
         for column in ('excedente_efectivo', 'excedente_nequi', 'excedente_daviplata',
                        'excedente_qr', 'excedente_datafono',
-                       'excedente_qr_no_sumado'):  # interruptor de Carreño (2026-12-29)
+                       'excedente_qr_no_sumado',  # interruptor de Carreño (2026-12-29)
+                       'addi_reportado', 'addi_alegra'):  # addi_check.py (2026-12-30)
             add_column_if_missing(conn, 'cash_closings', column, 'FLOAT')
+        add_column_if_missing(conn, 'cash_closings', 'addi_revisado_at', 'TIMESTAMP')
         add_column_if_missing(conn, 'cash_closings', 'validation_status', 'VARCHAR(10)')
         add_column_if_missing(conn, 'cash_closings', 'validation_message', 'VARCHAR(500)')
         # Corrección de cierres por el admin (2026-11-09)

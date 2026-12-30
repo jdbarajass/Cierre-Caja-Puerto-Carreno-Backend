@@ -62,6 +62,9 @@ API Flask del sistema de cierre de caja KOAJ (Render, Postgres). Ver `README.md`
 ## Comisión de las vendedoras (2026-12-28)
 - `app/services/sales_commission.py` + `GET/PUT /api/sales-commission` (en `routes/finance.py`): por tienda en `app_settings`, `pct` (0,07 al empezar) y `threshold` (tope: Carreño 120 M, Primavera 85 M). GET para todos; PUT solo admin. La cuenta (venta del mes × % si la venta SUPERA el tope) la hace el frontend (`SalesCommissionRow.jsx`) con la venta del mes que ya muestra.
 
+## Ventas de Addi mal registradas en Alegra (2026-12-30)
+- `app/services/addi_check.py` (2026-12-30): lo vendido según Addi se pregunta al confirmar el cierre porque es el único dato que NO sale de Alegra. Solo avisa (`pending-dates.addi_checks`): nunca usarlo para saldos ni para `validation_status`. `addi_revisado_at` NULL = no avisar nada.
+
 ## Excedentes de QR de Carreño: suman o no (2026-12-29)
 - `app/services/qr_surplus.py` + `GET/PUT /api/qr-surplus`: interruptor del admin, solo Carreño, empieza apagado. Se aplica al ENVIAR o corregir el cierre y queda en ese cierre (`excedente_qr` = lo que suma; `excedente_qr_no_sumado` = solo dato). Todo lo demás debe seguir leyendo `excedente_qr` / `excedentes()`: nunca consultar el interruptor al sincronizar ni en reportes (cambiaría cierres viejos).
 

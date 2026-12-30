@@ -61,6 +61,13 @@ class CashClosing(StoreScopedMixin, db.Model):
     # el rastro en JSON: [{at, by, note, before, after}].
     correction_log = db.Column(db.Text, nullable=True)
 
+    # Venta del día según Addi, preguntada al confirmar el cierre
+    # (app/services/addi_check.py, 2026-12-30): solo para avisar cuando una
+    # venta de Addi quedó en otra cuenta en Alegra. NULL en cierres anteriores.
+    addi_reportado = db.Column(db.Float, nullable=True)
+    addi_alegra = db.Column(db.Float, nullable=True)
+    addi_revisado_at = db.Column(db.DateTime, nullable=True)
+
     # Totales reportados por Alegra para ese día (para verificación, no para acreditar)
     alegra_total_efectivo = db.Column(db.Float, nullable=True)
     alegra_total_transferencia = db.Column(db.Float, nullable=True)

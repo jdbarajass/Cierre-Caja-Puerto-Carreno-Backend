@@ -2,6 +2,13 @@
 
 ---
 
+## [2026-12-30] Aviso cuando una venta de Addi queda en otra cuenta en Alegra
+
+- Caso real (Carreño, 29-dic): la KPC5766 por $148.000 fue por Addi y en Alegra quedó en QR; el cierre salió exitoso porque se compara contra Alegra. Ahora el cierre recibe lo vendido según Addi: `addi_reportado` (o `addi_sin_revisar`) en `POST /api/sum_payments`. Los dos son opcionales: un frontend viejo sigue igual.
+- `app/services/addi_check.py`. Columnas nuevas en `cash_closings` (NULL en lo ya guardado): `addi_reportado`, `addi_alegra`, `addi_revisado_at`. `GET /api/cash_closing/pending-dates` trae `addi_checks` (60 días): se calcula en vivo y se quita solo al corregir en Alegra o en Cuentas → Mes. `PUT /api/cash_closing/addi-check`: la vendedora completa un día sin revisar; el admin también corrige un valor ya guardado.
+- `GET /api/preconsulta` trae `pagos_facturas` (factura, cuenta, valor) y `revisar_addi` (solo tiendas que ya han vendido por Addi).
+- Solo avisa: no cambia el estado del cierre, los saldos ni la sincronización. Pruebas: `tests/test_addi_check.py`.
+
 ## [2026-12-29] Interruptor: los excedentes de QR de Carreño suman o no
 
 - `app/services/qr_surplus.py` + `GET/PUT /api/qr-surplus` (en `routes/finance.py`). Solo Carreño y solo el excedente de QR; empieza **desactivado** (no suma). Todos lo leen; solo el admin lo cambia (vendedora y solo lectura: 403; Primavera: 400).

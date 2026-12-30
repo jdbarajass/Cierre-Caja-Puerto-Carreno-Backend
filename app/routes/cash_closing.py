@@ -374,6 +374,15 @@ def sum_payments():
         closing_date = cierre_date.date()
 
         def _apply_closing_fields(closing_row):
+            # Venta según Addi: es un aviso, no un monto acreditado, así que se
+            # actualiza también si el cierre ya pasó a Cuentas.
+            if cash_request.addi_reportado is not None or cash_request.addi_sin_revisar:
+                if cash_request.addi_reportado is not None:
+                    closing_row.addi_reportado = cash_request.addi_reportado
+                closing_row.addi_alegra = sum(
+                    d['total'] for d in alegra_result.get('transfer_breakdown') or [] if d['key'] == 'addi')
+                closing_row.addi_revisado_at = datetime.utcnow()
+
             # Si el cierre de ese día ya fue sincronizado con Cuentas (accounts.py),
             # NO se sobreescriben los montos ya acreditados: hacerlo perdería el
             # registro de qué se acreditó realmente (los AccountMovement ya
@@ -712,8 +721,64 @@ def pending_closing_dates():
     from app.services.closing_corrections import unsuccessful
     unsuccessful_closings = unsuccessful(get_current_store(), today - timedelta(days=60), today)
 
+    # Ventas de Addi que en Alegra quedaron en otra cuenta. Es un extra: si
+    # falla, los avisos de arriba salen igual.
+    from app.services.addi_check import pending_checks
+    try:
+        addi_checks = pending_checks(get_current_store(), today - timedelta(days=60), today)
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"No se pudo revisar Addi contra Alegra: {e}", exc_info=True)
+        addi_checks = []
+
     return jsonify({'success': True, 'missing_dates': missing_dates,
-                    'unsuccessful_closings': unsuccessful_closings}), 200
+                    'unsuccessful_closings': unsuccessful_closings,
+                    'addi_checks': addi_checks}), 200
+
+
+@bp.route('/cash_closing/addi-check', methods=['PUT', 'OPTIONS'])
+@token_required
+@role_required_any(['admin', 'sales'])
+def update_addi_check():
+    """
+    Guarda la venta de un día según Addi después de enviado el cierre: la
+    vendedora solo si quedó "sin revisar"; el admin también para corregir un
+    valor mal escrito. Body: {"date": "YYYY-MM-DD", "addi_reportado": 517500}.
+    No toca el cierre, los saldos ni Alegra.
+    ---
+    tags:
+      - Cierre de Caja
+    responses:
+      200:
+        description: Guardado
+      400:
+        description: Fecha o valor inválido
+      403:
+        description: La vendedora no puede cambiar un valor ya guardado
+      404:
+        description: Ese día no tiene un cierre con la revisión de Addi
+    """
+    if request.method == 'OPTIONS':
+        return '', 204
+    body = request.get_json(silent=True) or {}
+    try:
+        day = datetime.strptime(str(body.get('date') or ''), '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'success': False, 'message': 'Fecha inválida (AAAA-MM-DD)'}), 400
+    value = body.get('addi_reportado')
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value < 1e12:
+        return jsonify({'success': False, 'message': 'Escribe cuánto se vendió según Addi (0 si no hubo)'}), 400
+
+    store = get_current_store()
+    closing = CashClosing.for_store(store).filter_by(closing_date=day).first()
+    if not closing or closing.addi_revisado_at is None:
+        return jsonify({'success': False, 'message': 'Ese cierre no tiene pendiente la revisión de Addi'}), 404
+    if closing.addi_reportado is not None and (get_current_user() or {}).get('role') != 'admin':
+        return jsonify({'success': False, 'message': 'Ese valor ya se guardó: solo el administrador lo puede cambiar'}), 403
+    closing.addi_reportado = float(value)
+    db.session.commit()
+    current_app.logger.info(f"[{store}] Venta según Addi del {day}: {value}")
+    return jsonify({'success': True, 'date': day.isoformat(), 'addi_reportado': closing.addi_reportado}), 200
 
 
 @bp.route('/monthly_sales', methods=['GET', 'OPTIONS'])
@@ -1215,12 +1280,25 @@ def preconsulta_alegra():
             {**d, 'formatted': format_cop(d['total'])} for d in transfer_breakdown(active_invoices)
         ]
 
+        # Para avisar cuando una venta de Addi quedó en otra cuenta (addi_check.py):
+        # si no se puede armar, el cierre sigue sin esa pregunta.
+        from app.services.addi_check import invoice_payments, store_uses_addi
+        try:
+            pagos_facturas = invoice_payments(active_invoices)
+            revisar_addi = any(p['key'] == 'addi' for p in pagos_facturas) or store_uses_addi(get_current_store())
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.error(f"Preconsulta sin la revisión de Addi: {e}", exc_info=True)
+            pagos_facturas, revisar_addi = [], False
+
         # Calcular total de ventas
         total_ventas = sum(totals.values())
 
         response = {
             'success': True,
             'date': date_str,
+            'revisar_addi': revisar_addi,
+            'pagos_facturas': pagos_facturas,
             'facturacion_electronica': {
                 'factura_inicial': factura_electronica_inicial,
                 'factura_final': factura_electronica_final,

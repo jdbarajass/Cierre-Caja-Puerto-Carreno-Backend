@@ -70,6 +70,20 @@ class CashClosingRequest(BaseModel):
         description="Métodos de pago registrados manualmente"
     )
 
+    # Venta del día según Addi (app/services/addi_check.py). Un frontend viejo
+    # en caché no manda ninguno de los dos: ese cierre queda sin la revisión.
+    addi_reportado: Optional[float] = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+        description="Cuánto se vendió ese día según Addi (0 si no hubo)"
+    )
+
+    addi_sin_revisar: bool = Field(
+        default=False,
+        description="La vendedora no pudo revisar Addi al hacer el cierre"
+    )
+
     # Nuevos campos para timezone
     timezone: str = Field(
         default="America/Bogota",
