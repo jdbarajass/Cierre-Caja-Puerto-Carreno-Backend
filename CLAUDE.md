@@ -49,7 +49,7 @@ API Flask del sistema de cierre de caja KOAJ (Render, Postgres). Ver `README.md`
 - QR, Nequi y Addi son todas `transfer`: solo las separa la cuenta del recibo (`bankAccount`), nunca las observaciones. `payment_facts.transfer_breakdown` (preconsulta y aviso por cuenta del cierre, que nunca bloquea; la misma regla está en `src/utils/transferSplit.js` del frontend: cambiar las dos) y `classify_payment` (Cuentas → Mes).
 
 ## Corrección de cierres por el admin (2026-11-09)
-- `app/services/closing_corrections.py`, `app/routes/closing_corrections.py`, `tests/test_closing_corrections.py`. Cierre no exitoso por un error que se queda en Alegra → el admin pone la venta real por medio (debe sumar el total de Alegra del día), queda `validation_status='corrected'` (`can_sync`), correcciones de medio en Cuentas → Mes y rastro en `correction_log`. El aviso rojo de Cierre de Caja sale de `pending-dates.unsuccessful_closings`.
+- `app/services/closing_corrections.py`, `app/routes/closing_corrections.py`, `tests/test_closing_corrections.py`. Cierre no exitoso por un error que se queda en Alegra → el admin pone la venta real por medio (debe sumar el total de Alegra del día), queda `validation_status='corrected'` (`can_sync`), correcciones de medio en Cuentas → Mes (Addi va aparte: `addi` dentro de `datafono`) y rastro en `correction_log`. El aviso rojo de Cierre de Caja sale de `pending-dates.unsuccessful_closings`.
 
 ## Reconstrucción de 2025 (anulación masiva de POS, oct-2026)
 - Plan, verificación en Alegra y reglas: **`docs/PLAN_RECONSTRUCCION_2025.md`**. Código: `app/services/history_2025.py`, `app/routes/history_2025.py`, `InvoiceVoidItem` / `VoidOverride` en `app/models/invoice_fact.py`, `tests/test_history_2025.py`.

@@ -2,6 +2,11 @@
 
 ---
 
+## [2026-12-30] Corrección de cierres: una venta de Addi pasa a Addi
+
+- `POST /api/closing-corrections/<día>` recibe `addi` (opcional): cuánto de `datafono` fue por Addi. Antes lo que faltaba en el grupo iba siempre a datáfono débito, y la plata se esperaba al siguiente día hábil con 3,8 % en vez de a los 30 días con 7,735 %. Sin `addi` funciona como antes.
+- `GET /api/closing-corrections` trae `alegra.addi` (ya incluido en `alegra.datafono`) y `addi_reportado`.
+
 ## [2026-12-30] Aviso cuando una venta de Addi queda en otra cuenta en Alegra
 
 - Caso real (Carreño, 29-dic): la KPC5766 por $148.000 fue por Addi y en Alegra quedó en QR; el cierre salió exitoso porque se compara contra Alegra. Ahora el cierre recibe lo vendido según Addi: `addi_reportado` (o `addi_sin_revisar`) en `POST /api/sum_payments`. Los dos son opcionales: un frontend viejo sigue igual.

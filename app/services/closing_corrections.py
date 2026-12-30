@@ -13,6 +13,9 @@ Reglas:
 - Venta por medio (efectivo, QR, Nequi, Daviplata, datáfono) + lo que Alegra
   tenga en medios que el cierre no maneja (BBVA, SisteCrédito) = total de
   Alegra del día. Si no, no se guarda.
+- `datafono` es la suma de datáfono y Addi (así se guarda el cierre). `addi` dice
+  cuánto de eso fue por Addi: su plata llega a los 30 días y con otro descuento.
+  Sin `addi` (frontend viejo en caché) lo que falte en el grupo va a débito.
 - Efectivo a consignar = venta en efectivo + excedente en efectivo − gastos que
   salieron de la caja (los ya registrados del cierre de ese día).
 - El reparto por medio de ese día se corrige también en Cuentas → Mes y Año
@@ -42,6 +45,8 @@ GROUPS = {
     'daviplata': ('daviplata',),
     'datafono': ('ahorro', 'credito', 'addi', 'bold'),
 }
+# Los mismos grupos con Addi aparte del datáfono
+SPLIT_GROUPS = {**GROUPS, 'datafono': ('ahorro', 'credito', 'bold'), 'addi': ('addi',)}
 OTHER_MEDIOS = ('bbva', 'sistecredito')
 EXCEDENTE_KEYS = ('efectivo', 'qr', 'nequi', 'daviplata', 'datafono')
 MARK = 'Corrección del cierre {date}'
@@ -72,8 +77,8 @@ def alegra_day(store: str, day: date) -> Dict[str, float]:
     return dict(out)
 
 
-def _groups(by_medio: Dict[str, float]) -> Dict[str, float]:
-    g = {k: sum(by_medio.get(m, 0) for m in medios) for k, medios in GROUPS.items()}
+def _groups(by_medio: Dict[str, float], groups=None) -> Dict[str, float]:
+    g = {k: sum(by_medio.get(m, 0) for m in medios) for k, medios in (groups or GROUPS).items()}
     g['otros'] = sum(by_medio.get(m, 0) for m in OTHER_MEDIOS)
     return g
 
@@ -106,7 +111,9 @@ def _view(store: str, c: CashClosing) -> Dict[str, Any]:
         'message': c.validation_message,
         'synced': bool(c.synced_to_accounts),
         'current': _closing_values(c),
-        'alegra': {**groups, 'total': sum(groups.values()), 'loaded': bool(by_medio)},
+        # `addi` ya está dentro de `datafono`: no se suma otra vez al total
+        'alegra': {**groups, 'total': sum(groups.values()), 'addi': by_medio.get('addi', 0), 'loaded': bool(by_medio)},
+        'addi_reportado': c.addi_reportado,   # lo que dijo Addi ese día (addi_check.py), solo como guía
         'caja_gastos': caja_gastos(store, day),
         'history': json.loads(c.correction_log) if c.correction_log else [],
     }
@@ -133,21 +140,22 @@ def _amount(data: Dict[str, Any], key: str) -> int:
     return v
 
 
-def _plan_corrections(alegra: Dict[str, float], real: Dict[str, int]) -> List[tuple]:
+def _plan_corrections(alegra: Dict[str, float], real: Dict[str, int], by_group=None) -> List[tuple]:
     """Movimientos (de_medio, a_medio, valor) para que el día quede con el
     reparto real. Los grupos que tienen de más en Alegra le pasan a los que
     tienen de menos; del datáfono se toma de los medios que tengan valor."""
-    groups = _groups(alegra)
-    surplus = {k: groups[k] - real[k] for k in GROUPS if groups[k] - real[k] > 0.5}
-    deficit = {k: real[k] - groups[k] for k in GROUPS if real[k] - groups[k] > 0.5}
-    available = {m: alegra.get(m, 0) for medios in GROUPS.values() for m in medios}
+    by_group = by_group or GROUPS
+    groups = _groups(alegra, by_group)
+    surplus = {k: groups[k] - real[k] for k in by_group if groups[k] - real[k] > 0.5}
+    deficit = {k: real[k] - groups[k] for k in by_group if real[k] - groups[k] > 0.5}
+    available = {m: alegra.get(m, 0) for medios in by_group.values() for m in medios}
     moves = []
     for to_group, need in deficit.items():
-        to_medio = GROUPS[to_group][0]   # datáfono que falta → débito
+        to_medio = by_group[to_group][0]   # datáfono que falta → débito
         for from_group in list(surplus):
             if need <= 0.5:
                 break
-            for from_medio in GROUPS[from_group]:
+            for from_medio in by_group[from_group]:
                 take = min(need, surplus[from_group], available[from_medio])
                 if take > 0.5:
                     moves.append((from_medio, to_medio, int(round(take))))
@@ -176,6 +184,9 @@ def correct(store: str, day: date, data: Dict[str, Any], user: Dict[str, Any], t
         raise CorrectionError('Escribe en la nota qué pasó (por ejemplo, qué venta se registró mal y por qué).')
 
     real = {k: _amount(data, k) for k in ('efectivo', 'qr', 'nequi', 'daviplata', 'datafono')}
+    addi = _amount(data, 'addi') if data.get('addi') is not None else None
+    if addi is not None and addi > real['datafono']:
+        raise CorrectionError('Lo vendido por Addi no puede ser mayor que el total de datáfono y Addi.')
     exc = {k: _amount(data.get('excedentes') or {}, k) for k in EXCEDENTE_KEYS}
     alegra = alegra_day(store, day)
     if not alegra:
@@ -197,7 +208,10 @@ def correct(store: str, day: date, data: Dict[str, Any], user: Dict[str, Any], t
     for c in _own_corrections(store, day):
         db.session.delete(c)
     db.session.flush()
-    moves = _plan_corrections(alegra, real)
+    if addi is None:
+        moves = _plan_corrections(alegra, real)
+    else:
+        moves = _plan_corrections(alegra, {**real, 'datafono': real['datafono'] - addi, 'addi': addi}, SPLIT_GROUPS)
     marker = _marker(day)
     for from_medio, to_medio, amount in moves:
         db.session.add(SaleMethodCorrection(store_code=store, date=day, from_medio=from_medio, to_medio=to_medio,

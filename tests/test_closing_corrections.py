@@ -109,3 +109,68 @@ def test_solo_el_admin_y_por_tienda(app, client, h, today):
     # Primavera no ve el cierre de Carreño
     assert client.get('/api/closing-corrections', headers=h('primavera')).get_json()['pending'] == []
     assert client.post('/api/closing-corrections/2026-11-06', headers=h('primavera'), json=REAL).status_code == 400
+
+
+def _seed_addi(app):
+    """Caso KPC5766 (29-dic): una venta de Addi quedó en QR y el cierre no salió exitoso."""
+    from app.models.cash_closing import CashClosing
+    from app.models.month_sheet import PaymentFact
+    from app.models.user import db
+    with app.app_context():
+        for i, (medio, amount) in enumerate([('qr', 248000), ('addi', 369500), ('ahorro', 50000)]):
+            db.session.add(PaymentFact(store_code='carreno', payment_id=f'p{i}', invoice_id=f'i{i}', invoice_date=DAY,
+                                       payment_date=DAY, medio=medio, amount=amount))
+        db.session.add(CashClosing(store_code='carreno', closing_date=DAY, efectivo=0, qr=100000, addi_datafono=567500,
+                                   validation_status='error', addi_reportado=517500, addi_alegra=369500,
+                                   addi_revisado_at=datetime(2026, 11, 6, 20, 0)))
+        db.session.commit()
+
+
+ADDI_REAL = {'efectivo': 0, 'qr': 100000, 'nequi': 0, 'daviplata': 0, 'datafono': 567500, 'excedentes': {},
+             'note': 'la venta fue por Addi'}
+
+
+def _fix_addi(client, h, **extra):
+    r = client.post('/api/closing-corrections/2026-11-06', headers=h(), json={**ADDI_REAL, **extra})
+    return r.status_code, r.get_json()
+
+
+def test_la_venta_de_addi_pasa_a_addi_y_no_a_debito(app, client, h, today):
+    from app.services.payment_facts import arrival_date
+    from app.services.card_arrivals import expected_arrivals
+    _seed_addi(app)
+    item = client.get('/api/closing-corrections', headers=h()).get_json()['pending'][0]
+    assert (item['alegra']['addi'], item['alegra']['datafono'], item['alegra']['total']) == (369500, 419500, 667500)
+    assert item['addi_reportado'] == 517500
+
+    code, out = _fix_addi(client, h, addi=517500)
+    assert code == 200 and out['moves'] == [{'from': 'qr', 'to': 'addi', 'amount': 148000}]
+    # La plata se espera a los 30 días con el descuento de Addi; el débito no cambia
+    with app.app_context():
+        llega = arrival_date('addi', DAY)
+        got = expected_arrivals('carreno', DAY, llega)
+        assert got[(llega, 'addi')]['gross'] == 517500
+        assert got[(arrival_date('ahorro', DAY), 'ahorro')]['gross'] == 50000
+    assert client.get('/api/cash_closing/pending-dates', headers=h()).get_json()['addi_checks'] == []
+
+
+def test_separar_addi_del_datafono_en_los_dos_sentidos(app, client, h, today):
+    _seed_addi(app)
+    # Lo de débito era Addi, y además la del QR
+    assert _fix_addi(client, h, addi=567500)[1]['moves'] == [
+        {'from': 'qr', 'to': 'addi', 'amount': 148000}, {'from': 'ahorro', 'to': 'addi', 'amount': 50000}]
+
+
+def test_una_venta_en_addi_que_era_de_datafono(app, client, h, today):
+    _seed_addi(app)
+    assert _fix_addi(client, h, qr=248000, datafono=419500, addi=0)[1]['moves'] == [
+        {'from': 'addi', 'to': 'ahorro', 'amount': 369500}]
+
+
+def test_addi_invalido_y_frontend_viejo(app, client, h, today):
+    _seed_addi(app)
+    assert _fix_addi(client, h, addi=567501)[0] == 400
+    assert _fix_addi(client, h, addi=-1)[0] == 400
+    assert _fix_addi(client, h, addi='x')[0] == 400
+    code, out = _fix_addi(client, h)          # sin `addi`: como antes
+    assert code == 200 and out['moves'] == [{'from': 'qr', 'to': 'ahorro', 'amount': 148000}]
