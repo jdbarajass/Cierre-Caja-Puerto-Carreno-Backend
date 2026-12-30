@@ -8,6 +8,7 @@
 - `app/services/addi_check.py`. Columnas nuevas en `cash_closings` (NULL en lo ya guardado): `addi_reportado`, `addi_alegra`, `addi_revisado_at`. `GET /api/cash_closing/pending-dates` trae `addi_checks` (60 días): se calcula en vivo y se quita solo al corregir en Alegra o en Cuentas → Mes. `PUT /api/cash_closing/addi-check`: la vendedora completa un día sin revisar; el admin también corrige un valor ya guardado.
 - `GET /api/preconsulta` trae `pagos_facturas` (factura, cuenta, valor) y `revisar_addi` (solo tiendas que ya han vendido por Addi).
 - Solo avisa: no cambia el estado del cierre, los saldos ni la sincronización. Pruebas: `tests/test_addi_check.py`.
+- El aviso lee los recibos y las correcciones de todos los días en una sola consulta de cada uno (antes, dos por día): se pide en cada cambio de página.
 
 ## [2026-12-29] Interruptor: los excedentes de QR de Carreño suman o no
 

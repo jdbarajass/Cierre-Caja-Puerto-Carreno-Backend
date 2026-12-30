@@ -152,6 +152,29 @@ def test_sin_revisar_se_completa_despues(app, client, h, day):
     assert _checks(client, h) == []
 
 
+def test_muchos_dias_no_multiplican_las_consultas(app, client, h, day):
+    from sqlalchemy import event
+    from app.models.cash_closing import CashClosing
+    from app.models.month_sheet import SaleMethodCorrection
+    from app.models.user import db
+    _facts(app, day, datetime.utcnow())
+    with app.app_context():
+        for i in range(40):
+            db.session.add(CashClosing(store_code='carreno', closing_date=day - timedelta(days=i), addi_reportado=1000 * i,
+                                       addi_alegra=0, addi_revisado_at=datetime.utcnow() - timedelta(hours=1)))
+        # La corrección de un día no se mezcla con la de otro
+        db.session.add(SaleMethodCorrection(store_code='carreno', date=day - timedelta(days=5), from_medio='qr',
+                                            to_medio='addi', amount=5000))
+        db.session.commit()
+        queries = []
+        event.listen(db.engine, 'before_cursor_execute', lambda *a: queries.append(a[2]))
+    by_date = {c['date']: c['diferencia'] for c in _checks(client, h)}
+    assert len(queries) < 15
+    assert by_date[day.isoformat()] == -369500                      # con sus recibos
+    assert (day - timedelta(days=5)).isoformat() not in by_date     # corregido
+    assert by_date[(day - timedelta(days=6)).isoformat()] == 6000   # los demás, con lo guardado
+
+
 def test_si_falla_la_revision_los_otros_avisos_salen(app, client, h, day, monkeypatch):
     from app.services import addi_check
 

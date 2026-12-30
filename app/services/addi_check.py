@@ -16,6 +16,7 @@ El aviso (`pending-dates.addi_checks`) se calcula en vivo y se quita solo al
 corregir el medio de pago en Alegra o en Cuentas → Mes. Es solo un aviso: no
 cambia el estado del cierre, los saldos ni impide pasarlo a Cuentas.
 """
+from collections import defaultdict
 from datetime import date
 from typing import Any, Dict, List
 
@@ -71,14 +72,24 @@ def pending_checks(store: str, start: date, end: date) -> List[Dict[str, Any]]:
     closings = CashClosing.for_store(store).filter(
         CashClosing.closing_date >= start, CashClosing.closing_date <= end,
         CashClosing.addi_revisado_at.isnot(None)).order_by(CashClosing.closing_date).all()
+    if not closings:
+        return []
+    # Una sola consulta de recibos y una de correcciones para todos los días:
+    # este aviso se pide en cada cambio de página.
+    first, last = closings[0].closing_date, closings[-1].closing_date
+    facts_by_day, corrections_by_day = defaultdict(list), defaultdict(list)
+    for f in PaymentFact.for_store(store).filter(PaymentFact.invoice_date >= first, PaymentFact.invoice_date <= last):
+        facts_by_day[f.invoice_date].append(f)
+    for m in month_corrections(store, first, last):
+        corrections_by_day[m.date].append(m)
     out = []
     for c in closings:
         day = c.closing_date
         if c.addi_reportado is None:
             out.append({'date': day.isoformat(), 'status': 'sin_revisar'})
             continue
-        facts = PaymentFact.for_store(store).filter(PaymentFact.invoice_date == day).all()
-        in_alegra = _addi_in_alegra(c, facts, month_corrections(store, day, day))
+        facts = facts_by_day[day]
+        in_alegra = _addi_in_alegra(c, facts, corrections_by_day[day])
         diff = c.addi_reportado - in_alegra
         if abs(diff) < TOLERANCE:
             continue
